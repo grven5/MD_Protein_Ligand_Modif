@@ -1,6 +1,6 @@
 # Protein-Ligand Simulation
 
-### EQUILIBRASI
+## EQUILIBRASI
 <img width="500" height="500" alt="image" src="https://github.com/user-attachments/assets/d946dacb-67b5-4897-af34-8cfeac3c0c9b" />
 
 Equilibrasi adalah tahap **persiapan sistem sebelum simulasi produksi** dalam Molecular Dynamics. Setelah sistem dibangun (protein + ligan + air + ion), sistem tidak langsung bisa disimulasikan — atom-atom berada dalam posisi yang 
@@ -960,7 +960,7 @@ print("=" * 80)
 
 </details>
 
-### NPT ENSEMBLE
+## NPT ENSEMBLE
 #### Checkpoint: Runs a Production MD simulation (NPT ensemble) after equilibration
 <details>
   <summary>Lihat Kode</summary>
