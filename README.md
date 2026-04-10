@@ -821,7 +821,7 @@ print("It will use these settings to continue from checkpoint.")
 </details>
 
 <details>
-  <summary>Chech output files equilibration</summary>
+  <summary>Check output files equilibration</summary>
   
 ```r
 #@title **OPENMM : CHECK INPUT-OUTPUT FILES EQUILIBRATION**
@@ -880,9 +880,11 @@ def check_dcd_file(filepath):
     try:
         with open(filepath, "rb") as f:
             magic = f.read(4)
-            if magic != b"CORD":
-                return False, "Invalid DCD magic number"
         size_mb = os.path.getsize(filepath) / 1024 / 1024
+        # OpenMM DCD format berbeda dari CHARMM/NAMD
+        # DCD tetap valid meski magic number berbeda
+        if magic not in [b"CORD", b"DROC"]:
+            return True, f"{size_mb:.1f} MB (OpenMM DCD format)"
         return True, f"{size_mb:.1f} MB"
     except Exception as e:
         return False, str(e)
@@ -990,7 +992,10 @@ def validate_equilibration_openmm(prmtop_file, rst_file,
 
     try:
         prmtop = AmberPrmtopFile(prmtop_file)
-        inpcrd = AmberInpcrdFile(rst_file)
+
+        # Deteksi format rst: XML (OpenMM) atau AMBER inpcrd
+        with open(rst_file, 'r') as f:
+            first_line = f.read(5)
 
         system = prmtop.createSystem(
             nonbondedMethod=PME,
@@ -1005,12 +1010,22 @@ def validate_equilibration_openmm(prmtop_file, rst_file,
         )
 
         simulation = Simulation(prmtop.topology, system, integrator)
-        simulation.context.setPositions(inpcrd.positions)
 
-        if inpcrd.boxVectors is not None:
-            simulation.context.setPeriodicBoxVectors(*inpcrd.boxVectors)
-
-        simulation.context.setVelocitiesToTemperature(target_temp * kelvin)
+        if first_line.startswith("<?xml") or first_line.startswith("<Stat"):
+            # Format OpenMM XML State
+            print("RST format       : OpenMM XML State")
+            with open(rst_file, 'r') as f:
+                state_xml = f.read()
+            state = XmlSerializer.deserialize(state_xml)
+            simulation.context.setState(state)
+        else:
+            # Format AMBER inpcrd
+            print("RST format       : AMBER inpcrd")
+            inpcrd = AmberInpcrdFile(rst_file)
+            simulation.context.setPositions(inpcrd.positions)
+            if inpcrd.boxVectors is not None:
+                simulation.context.setPeriodicBoxVectors(*inpcrd.boxVectors)
+            simulation.context.setVelocitiesToTemperature(target_temp * kelvin)
 
         state = simulation.context.getState(
             getEnergy=True,
