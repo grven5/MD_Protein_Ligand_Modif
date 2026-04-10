@@ -79,7 +79,7 @@ try:
             'Minimization_steps': Minimization_steps,
             'Current_step': current_step,
             'Total_steps': Total_steps,
-            'Percentage': (current_step/1000000)*100,
+            'Percentage': (current_step/Total_Steps)*100,
             'Timestamp': time.time()
         }
         
