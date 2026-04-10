@@ -221,6 +221,10 @@ print("\nSafe to close Colab now.")
 </details>
 
 #### Run Equilibration
+
+<img width="300" height="300" alt="image" src="https://github.com/user-attachments/assets/d946dacb-67b5-4897-af34-8cfeac3c0c9b" />
+
+
 <details>
   <summary>Lihat Kode</summary>
   
