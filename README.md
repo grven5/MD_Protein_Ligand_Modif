@@ -73,7 +73,7 @@ try:
             'Integration_timestep': Integration_timestep,
             'Temperature': Temperature,
             'Pressure': Pressure,
-            'Force_constant': Force_constan,
+            'Force_constant': Force_constant,
             'Write_the_trajectory': Write_the_trajectory,
             'Write_the_log': Write_the_log,
             'Minimization_steps': Minimization_steps,
@@ -128,50 +128,81 @@ if files_copied == 0:
 dcd_file = full_jobname + ".dcd"
 if os.path.exists(dcd_file):
     try:
-        # Simple method to check frames in DCD
-        import struct
-        with open(dcd_file, 'rb') as f:
-            # Skip to numframes section
-            f.seek(40)
-            num_frames_bytes = f.read(4)
-            if len(num_frames_bytes) == 4:
-                num_frames = struct.unpack('<i', num_frames_bytes)[0]
-                print(f"\nDCD file analysis:")
-                print(f"   Frames: {num_frames}")
-                print(f"   Simulated time: {num_frames * 10} ps")
-                print(f"   Steps: ~{num_frames * 1000}")
-            else:
-                print("Could not read DCD header")
+        import mdtraj as md
+        traj = md.load(dcd_file, top=full_jobname + ".pdb")
+        
+        num_frames = traj.n_frames
+        dt_fs = float(Integration_timestep)
+        write_every = int(Write_the_trajectory)  # setiap berapa step disimpan
+        
+        steps_from_dcd = num_frames * write_every
+        time_simulated_ns = steps_from_dcd * dt_fs / 1_000_000
+        
+        print(f"\nDCD file analysis:")
+        print(f"   Frames          : {num_frames:,}")
+        print(f"   Steps estimated : {steps_from_dcd:,}")
+        print(f"   Simulated time  : {time_simulated_ns:.2f} ns")
+        
     except Exception as e:
         print(f"Error reading DCD: {e}")
 
 # 6. Estimate from log file
 log_file = full_jobname + ".log"
+last_step = None
+
 if os.path.exists(log_file):
     try:
         with open(log_file, 'r') as f:
             lines = f.readlines()
             if lines:
-                # Find last line with "Progress"
-                for line in reversed(lines[-20:]):
-                    if '"Progress (%)"' in line:
-                        parts = line.split()
-                        if len(parts) > 1:
-                            step_str = parts[1]
-                            if step_str.isdigit():
-                                last_step = int(step_str)
-                                print(f"\nFrom log file:")
-                                print(f"   Last logged step: {last_step:,}")
-                                print(f"   Progress: {last_step/1000000*100:.1f}%")
-                                break
-    except:
-        pass
+                for line in reversed(lines):  # scan seluruh file, bukan hanya 20 baris
+                    parts = line.split(',')   # log OpenMM biasanya comma-separated
+                    if len(parts) >= 2:
+                        step_str = parts[0].strip()
+                        if step_str.isdigit():
+                            last_step = int(step_str)
+                            break
+        
+        if last_step is not None:
+            dt_fs = float(Integration_timestep)
+            Total_steps = int((float(Time) * 1_000_000) / dt_fs)
+            time_simulated_ns = last_step * dt_fs / 1_000_000
+            
+            print(f"\nFrom log file:")
+            print(f"   Last logged step  : {last_step:,}")
+            print(f"   Total steps       : {Total_steps:,}")
+            print(f"   Progress          : {last_step/Total_steps*100:.1f}%")
+            print(f"   Simulated time    : {time_simulated_ns:.2f} ns")
+            print(f"   Remaining time    : {float(Time) - time_simulated_ns:.2f} ns")
+        else:
+            print("Could not extract step from log file")
+            
+    except Exception as e:
+        print(f"Error reading log: {e}")
 
 print("\n" + "="*60)
 print("PROGRESS ESTIMATE:")
-print("   From previous output: Step ~190,000")
-print(f"   Progress: {190000/1000000*100:.1f}%")
-print(f"   Remaining: {1000000-190000:,} steps")
+
+# Ambil dari simulation object, lalu dari log file
+if 'current_step' in locals() and current_step is not None:
+    estimated_step = current_step
+    source = "simulation object"
+elif 'last_step' in locals() and last_step is not None:
+    estimated_step = last_step
+    source = "log file"
+else:
+    estimated_step = 0
+    source = "unknown (no data found)"
+
+progress_pct = (estimated_step / Total_steps) * 100
+remaining = Total_steps - estimated_step
+
+print(f"   Source        : {source}")
+print(f"   Last step     : {estimated_step:,}")
+print(f"   Total steps   : {Total_steps:,}")
+print(f"   Progress      : {progress_pct:.1f}%")
+print(f"   Remaining     : {remaining:,} steps")
+print(f"   Est. time left: ~{remaining * float(Integration_timestep) / 1e6 / 60:.1f} min (at current speed)")
 print("="*60)
 
 print("\nBACKUP PROCESS COMPLETED!")
