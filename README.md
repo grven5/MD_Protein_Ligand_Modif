@@ -688,145 +688,6 @@ print("\n> Finished!")
 ```
 
 </details>
-
-### NPT ENSEMBLE
-#### Checkpoint: Runs a Production MD simulation (NPT ensemble) after equilibration
-<details>
-  <summary>Lihat Kode</summary>
-  
-```r
-#@title **OPENMM: START CHECKPOINT MD PRODUCTION**
-
-import os
-import json
-import time
-from google.colab import drive
-from openmm import *
-from openmm.app import *
-from openmm.unit import *
-
-print("="*80)
-print("CONTINUE PRODUCTION FROM EXACT CHECKPOINT")
-print("="*80)
-
-# 1. Mount Drive
-drive.mount('/content/drive')
-
-# 2. Set paths
-Input = '/content/drive/MyDrive/fillyourfolder/' #@param {type:"string"}
-workDir = Google_Drive_Path
-production_jobname = 'prot_lig_prod'
-
-# 3. CHECKPOINT ANALYSIS
-print("\n ANALYZING CHECKPOINT FILES...")
-
-# Checkpoint files
-checkpoint_xml = os.path.join(workDir, f"{production_jobname}_prod_checkpoint.xml")
-checkpoint_bin = os.path.join(workDir, f"{production_jobname}_prod_checkpoint.bin")
-params_file = os.path.join(workDir, 'production_params.json')
-
-# Check which checkpoint exists
-if os.path.exists(checkpoint_xml):
-    print(f"XML checkpoint found: {checkpoint_xml}")
-    checkpoint_file = checkpoint_xml
-    checkpoint_type = 'xml'
-elif os.path.exists(checkpoint_bin):
-    print(f"Binary checkpoint found: {checkpoint_bin}")
-    checkpoint_file = checkpoint_bin
-    checkpoint_type = 'binary'
-else:
-    print(f"No checkpoint file found!")
-    checkpoint_file = None
-
-# 4. CHECK EXISTING PRODUCTION FILES PROPERLY
-print("\n CHECKING EXISTING PRODUCTION FILES...")
-
-# Searching of DCD file
-existing_dcds = []
-for f in os.listdir(workDir):
-    if f.startswith(production_jobname + '_') and f.endswith('.dcd'):
-        # Extract stride number: prot_lig_prod_1.dcd → 1
-        try:
-            # Remove extension
-            name_no_ext = f[:-4]  # remove .dcd
-            # Split by underscore
-            parts = name_no_ext.split('_')
-            # Last part should be number
-            if parts[-1].isdigit():
-                stride_num = int(parts[-1])
-                existing_dcds.append((stride_num, f))
-        except:
-            pass
-
-if existing_dcds:
-    print(f"Found {len(existing_dcds)} DCD files:")
-    for stride_num, filename in sorted(existing_dcds):
-        file_path = os.path.join(workDir, filename)
-        size_mb = os.path.getsize(file_path) / (1024*1024)
-        print(f"  • Stride {stride_num}: {filename} ({size_mb:.1f} MB)")
-    
-    # Get maximum stride number
-    max_stride = max([s for s, _ in existing_dcds])
-    print(f"\n Maximum stride found: {max_stride}")
-    
-    # Check if this stride is complete
-    rst_file = os.path.join(workDir, f"{production_jobname}_{max_stride}.rst")
-    if os.path.exists(rst_file):
-        print(f"Stride {max_stride} is COMPLETE (.rst file exists)")
-        next_stride = max_stride + 1
-    else:
-        print(f"Stride {max_stride} is INCOMPLETE (no .rst file)")
-        print(f"   There's a checkpoint, so stride {max_stride} was interrupted")
-        next_stride = max_stride  # Continue this stride
-    
-else:
-    print("No existing DCD files found.")
-    next_stride = 1
-
-# 5. LOAD PARAMETERS FROM CHECKPOINT
-if checkpoint_file and os.path.exists(params_file):
-    try:
-        with open(params_file, 'r') as f:
-            params = json.load(f)
-        
-        print("\n LOADED CHECKPOINT PARAMETERS:")
-        saved_stride = params.get('Current_stride', 1)
-        saved_step_in_stride = params.get('Current_step_in_stride', 0)
-        total_steps_completed = params.get('Total_steps_completed', 0)
-        
-        print(f"  • Saved stride: {saved_stride}")
-        print(f"  • Step in stride: {saved_step_in_stride:,}")
-        print(f"  • Total steps completed: {total_steps_completed:,}")
-        
-        # Use saved values
-        current_stride = saved_stride
-        current_step_in_stride = saved_step_in_stride
-        
-    except Exception as e:
-        print(f"Error loading parameters: {e}")
-        current_stride = next_stride
-        current_step_in_stride = 0
-else:
-    current_stride = next_stride
-    current_step_in_stride = 0
-
-print("\n" + "="*80)
-print("CONTINUE SETTINGS")
-print("="*80)
-print(f"Production job: {production_jobname}")
-print(f"Current stride: {current_stride}")
-print(f"Step in stride: {current_step_in_stride:,}")
-print(f"Checkpoint file: {checkpoint_file}")
-print("="*80)
-
-# 6. NOW RUN THE SIMULATION
-print("\n READY TO CONTINUE PRODUCTION")
-print("Run the modified Production MD simulation cell now.")
-print("It will use these settings to continue from checkpoint.")
-```
-
-</details>
-
 <details>
   <summary>Check output files equilibration</summary>
   
@@ -1095,6 +956,144 @@ print("\n" + "=" * 80)
 print("INTEGRITY CHECK COMPLETE")
 print("=" * 80)
 
+```
+
+</details>
+
+### NPT ENSEMBLE
+#### Checkpoint: Runs a Production MD simulation (NPT ensemble) after equilibration
+<details>
+  <summary>Lihat Kode</summary>
+  
+```r
+#@title **OPENMM: START CHECKPOINT MD PRODUCTION**
+
+import os
+import json
+import time
+from google.colab import drive
+from openmm import *
+from openmm.app import *
+from openmm.unit import *
+
+print("="*80)
+print("CONTINUE PRODUCTION FROM EXACT CHECKPOINT")
+print("="*80)
+
+# 1. Mount Drive
+drive.mount('/content/drive')
+
+# 2. Set paths
+Input = '/content/drive/MyDrive/fillyourfolder/' #@param {type:"string"}
+workDir = Google_Drive_Path
+production_jobname = 'prot_lig_prod'
+
+# 3. CHECKPOINT ANALYSIS
+print("\n ANALYZING CHECKPOINT FILES...")
+
+# Checkpoint files
+checkpoint_xml = os.path.join(workDir, f"{production_jobname}_prod_checkpoint.xml")
+checkpoint_bin = os.path.join(workDir, f"{production_jobname}_prod_checkpoint.bin")
+params_file = os.path.join(workDir, 'production_params.json')
+
+# Check which checkpoint exists
+if os.path.exists(checkpoint_xml):
+    print(f"XML checkpoint found: {checkpoint_xml}")
+    checkpoint_file = checkpoint_xml
+    checkpoint_type = 'xml'
+elif os.path.exists(checkpoint_bin):
+    print(f"Binary checkpoint found: {checkpoint_bin}")
+    checkpoint_file = checkpoint_bin
+    checkpoint_type = 'binary'
+else:
+    print(f"No checkpoint file found!")
+    checkpoint_file = None
+
+# 4. CHECK EXISTING PRODUCTION FILES PROPERLY
+print("\n CHECKING EXISTING PRODUCTION FILES...")
+
+# Searching of DCD file
+existing_dcds = []
+for f in os.listdir(workDir):
+    if f.startswith(production_jobname + '_') and f.endswith('.dcd'):
+        # Extract stride number: prot_lig_prod_1.dcd → 1
+        try:
+            # Remove extension
+            name_no_ext = f[:-4]  # remove .dcd
+            # Split by underscore
+            parts = name_no_ext.split('_')
+            # Last part should be number
+            if parts[-1].isdigit():
+                stride_num = int(parts[-1])
+                existing_dcds.append((stride_num, f))
+        except:
+            pass
+
+if existing_dcds:
+    print(f"Found {len(existing_dcds)} DCD files:")
+    for stride_num, filename in sorted(existing_dcds):
+        file_path = os.path.join(workDir, filename)
+        size_mb = os.path.getsize(file_path) / (1024*1024)
+        print(f"  • Stride {stride_num}: {filename} ({size_mb:.1f} MB)")
+    
+    # Get maximum stride number
+    max_stride = max([s for s, _ in existing_dcds])
+    print(f"\n Maximum stride found: {max_stride}")
+    
+    # Check if this stride is complete
+    rst_file = os.path.join(workDir, f"{production_jobname}_{max_stride}.rst")
+    if os.path.exists(rst_file):
+        print(f"Stride {max_stride} is COMPLETE (.rst file exists)")
+        next_stride = max_stride + 1
+    else:
+        print(f"Stride {max_stride} is INCOMPLETE (no .rst file)")
+        print(f"   There's a checkpoint, so stride {max_stride} was interrupted")
+        next_stride = max_stride  # Continue this stride
+    
+else:
+    print("No existing DCD files found.")
+    next_stride = 1
+
+# 5. LOAD PARAMETERS FROM CHECKPOINT
+if checkpoint_file and os.path.exists(params_file):
+    try:
+        with open(params_file, 'r') as f:
+            params = json.load(f)
+        
+        print("\n LOADED CHECKPOINT PARAMETERS:")
+        saved_stride = params.get('Current_stride', 1)
+        saved_step_in_stride = params.get('Current_step_in_stride', 0)
+        total_steps_completed = params.get('Total_steps_completed', 0)
+        
+        print(f"  • Saved stride: {saved_stride}")
+        print(f"  • Step in stride: {saved_step_in_stride:,}")
+        print(f"  • Total steps completed: {total_steps_completed:,}")
+        
+        # Use saved values
+        current_stride = saved_stride
+        current_step_in_stride = saved_step_in_stride
+        
+    except Exception as e:
+        print(f"Error loading parameters: {e}")
+        current_stride = next_stride
+        current_step_in_stride = 0
+else:
+    current_stride = next_stride
+    current_step_in_stride = 0
+
+print("\n" + "="*80)
+print("CONTINUE SETTINGS")
+print("="*80)
+print(f"Production job: {production_jobname}")
+print(f"Current stride: {current_stride}")
+print(f"Step in stride: {current_step_in_stride:,}")
+print(f"Checkpoint file: {checkpoint_file}")
+print("="*80)
+
+# 6. NOW RUN THE SIMULATION
+print("\n READY TO CONTINUE PRODUCTION")
+print("Run the modified Production MD simulation cell now.")
+print("It will use these settings to continue from checkpoint.")
 ```
 
 </details>
