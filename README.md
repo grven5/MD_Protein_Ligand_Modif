@@ -820,6 +820,263 @@ print("It will use these settings to continue from checkpoint.")
 
 </details>
 
+<details>
+  <summary>Chech output files equilibration</summary>
+  
+```r
+#@title **OPENMM : CHECK INPUT-OUTPUT FILES EQUILIBRATION**
+# =============================================================================
+# INPUT CONFIGURATION
+# =============================================================================
+
+from google.colab import drive
+drive.mount("/content/drive")
+
+Google_Drive_Path = '/content/drive/MyDrive/lama' #@param {type:"string"}
+workDir = Google_Drive_Path
+
+# =============================================================================
+# IMPORTS
+# =============================================================================
+import os
+import json
+import numpy as np
+
+from openmm import *
+from openmm.app import *
+from openmm.unit import *
+
+# =============================================================================
+# VALIDATE WORKING DIRECTORY
+# =============================================================================
+if not os.path.exists(workDir):
+    raise FileNotFoundError(
+        "Working directory not found:\n" + workDir
+    )
+
+print("=" * 80)
+print("MD FILES INTEGRITY CHECK")
+print("=" * 80)
+print("Working directory:")
+print(workDir)
+print("-" * 80)
+
+# =============================================================================
+# COLLECT MD FILES
+# =============================================================================
+md_files = []
+for f in os.listdir(workDir):
+    if any(f.lower().endswith(ext) for ext in
+           [".dcd", ".rst", ".log", ".pdb", ".prmtop",
+            ".crd", ".inpcrd", ".json"]):
+        md_files.append(f)
+
+print("Number of MD-related files found:", len(md_files))
+
+# =============================================================================
+# FILE CHECK FUNCTIONS
+# =============================================================================
+def check_dcd_file(filepath):
+    try:
+        with open(filepath, "rb") as f:
+            magic = f.read(4)
+            if magic != b"CORD":
+                return False, "Invalid DCD magic number"
+        size_mb = os.path.getsize(filepath) / 1024 / 1024
+        return True, f"{size_mb:.1f} MB"
+    except Exception as e:
+        return False, str(e)
+
+def check_json_file(filepath):
+    try:
+        with open(filepath) as f:
+            data = json.load(f)
+        return True, f"{len(data)} keys"
+    except Exception as e:
+        return False, str(e)
+
+def check_prmtop_file(filepath):
+    try:
+        size = os.path.getsize(filepath)
+        with open(filepath) as f:
+            first = f.readline()
+        if size > 100000 and ("%FLAG" in first or "VERSION" in first):
+            return True, f"{size/1024/1024:.1f} MB"
+        return False, "Invalid PRMTOP format"
+    except Exception as e:
+        return False, str(e)
+
+def check_log_file(filepath):
+    try:
+        size = os.path.getsize(filepath)
+        if size == 0:
+            return False, "Empty log file"
+        with open(filepath, 'r') as f:
+            lines = f.readlines()
+        last_step = None
+        for line in reversed(lines):
+            parts = line.split(',')
+            if len(parts) >= 2 and parts[0].strip().isdigit():
+                last_step = int(parts[0].strip())
+                break
+        if last_step is not None:
+            return True, f"{size/1024:.1f} KB | last step: {last_step:,}"
+        return True, f"{size/1024:.1f} KB (step not parsed)"
+    except Exception as e:
+        return False, str(e)
+
+# =============================================================================
+# FILE INTEGRITY REPORT
+# =============================================================================
+print("\n" + "=" * 80)
+print("FILE INTEGRITY REPORT")
+print("=" * 80)
+print(f"{'FILE':<40} {'TYPE':<12} {'STATUS':<10} DETAILS")
+print("-" * 80)
+
+file_results = []
+
+for fname in sorted(md_files):
+    path = os.path.join(workDir, fname)
+
+    if fname.endswith(".dcd"):
+        ftype = "DCD"
+        ok, details = check_dcd_file(path)
+    elif fname.endswith(".json"):
+        ftype = "JSON"
+        ok, details = check_json_file(path)
+    elif fname.endswith(".prmtop"):
+        ftype = "PRMTOP"
+        ok, details = check_prmtop_file(path)
+    elif fname.endswith(".log"):
+        ftype = "LOG"
+        ok, details = check_log_file(path)
+    elif fname.endswith(".rst"):
+        ftype = "RESTART"
+        ok = os.path.getsize(path) > 1000
+        details = f"{os.path.getsize(path)/1024:.1f} KB"
+    elif fname.endswith(".pdb"):
+        ftype = "PDB"
+        ok = os.path.getsize(path) > 1000
+        details = f"{os.path.getsize(path)/1024:.1f} KB"
+    else:
+        ftype = "OTHER"
+        ok = True
+        details = f"{os.path.getsize(path)/1024:.1f} KB"
+
+    status = "OK" if ok else "CORRUPT"
+    print(f"{fname:<40} {ftype:<12} {status:<10} {details}")
+    file_results.append(ok)
+
+# =============================================================================
+# SUMMARY
+# =============================================================================
+print("\n" + "=" * 80)
+print("SUMMARY")
+print("=" * 80)
+print("Total files checked :", len(file_results))
+print("OK files            :", sum(file_results))
+print("Problematic files   :", len(file_results) - sum(file_results))
+
+# =============================================================================
+# OPENMM EQUILIBRATION VALIDATION
+# =============================================================================
+def validate_equilibration_openmm(prmtop_file, rst_file,
+                                  target_temp=298, test_steps=50):
+
+    print("\n" + "=" * 80)
+    print("OPENMM EQUILIBRATION VALIDATION")
+    print("=" * 80)
+
+    try:
+        prmtop = AmberPrmtopFile(prmtop_file)
+        inpcrd = AmberInpcrdFile(rst_file)
+
+        system = prmtop.createSystem(
+            nonbondedMethod=PME,
+            nonbondedCutoff=1.0 * nanometer,
+            constraints=HBonds
+        )
+
+        integrator = LangevinIntegrator(
+            target_temp * kelvin,
+            1.0 / picosecond,
+            0.002 * picoseconds
+        )
+
+        simulation = Simulation(prmtop.topology, system, integrator)
+        simulation.context.setPositions(inpcrd.positions)
+
+        if inpcrd.boxVectors is not None:
+            simulation.context.setPeriodicBoxVectors(*inpcrd.boxVectors)
+
+        simulation.context.setVelocitiesToTemperature(target_temp * kelvin)
+
+        state = simulation.context.getState(
+            getEnergy=True,
+            getPositions=True
+        )
+
+        potE = state.getPotentialEnergy().value_in_unit(kilojoule_per_mole)
+
+        if not np.isfinite(potE):
+            return False, "Potential energy is NaN or infinite"
+
+        simulation.step(test_steps)
+
+        print("Temperature used :", f"{target_temp} K")
+        print("Potential Energy :", f"{potE:.1f} kJ/mol")
+        print("Short MD test    :", f"{test_steps} steps completed")
+
+        return True, "Equilibration state is physically valid"
+
+    except Exception as e:
+        return False, "OpenMM validation failed: " + str(e)
+
+# =============================================================================
+# FINAL EQUILIBRATION STATUS
+# =============================================================================
+print("\n" + "=" * 80)
+print("FINAL EQUILIBRATION STATUS")
+print("=" * 80)
+
+prmtop_path = os.path.join(workDir, "SYS_gaff2.prmtop")
+crd_path    = os.path.join(workDir, "SYS_gaff2.crd")
+rst_path    = os.path.join(workDir, "prot_lig_equil.rst")
+
+# Ambil Temperature dari parameter Arantes
+# Default 298 K sesuai nilai default Arantes
+try:
+    target_temp = int(Temperature)
+    print(f"Temperature      : {target_temp} K (from simulation parameters)")
+except NameError:
+    target_temp = 298
+    print(f"Warning: Temperature not defined, using Arantes default {target_temp} K")
+    print("  → Run 'Parameters for MD Equilibration' cell first for correct value")
+
+if all(os.path.exists(p) for p in [prmtop_path, crd_path, rst_path]):
+    ok, message = validate_equilibration_openmm(
+        prmtop_path,
+        rst_path,
+        target_temp=target_temp
+    )
+    print("STATUS  :", "VALID" if ok else "INVALID")
+    print("MESSAGE :", message)
+else:
+    missing = [p for p in [prmtop_path, crd_path, rst_path]
+               if not os.path.exists(p)]
+    print("Equilibration files incomplete. Missing:")
+    for m in missing:
+        print(f"  - {os.path.basename(m)}")
+
+print("\n" + "=" * 80)
+print("INTEGRITY CHECK COMPLETE")
+print("=" * 80)
+
+```
+
+</details>
+
 #### Runs a Production MD simulation (NPT ensemble) after equilibration
 <details>
   <summary>Lihat Kode</summary>
