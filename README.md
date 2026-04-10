@@ -1,1 +1,1116 @@
-# MD_Protein_Ligand_Modif
+# Protein-Ligand Simulation
+
+#### Check point Equilibration
+<details>
+  <summary>Lihat Kode</summary>
+  
+```r
+#@title **OPENMM: CHECKPOINT EQUILIBRATION NPT**
+
+import os
+import shutil
+import time
+import json
+from google.colab import drive
+from openmm import *
+from openmm.app import *
+
+print("SAVING PROGRESS...")
+
+# 1. Mount drive
+drive.mount('/content/drive', force_remount=True)
+
+# 2. Define paths
+Input = '/content/drive/MyDrive/fillyourfolder/' #@param {type:"string"}
+workDir = Google_Drive_Path
+full_jobname = os.path.join(workDir, jobname)
+
+checkpoint_file = full_jobname + "_checkpoint.xml"
+params_file = os.path.join(workDir, 'simulation_params.json')
+
+# 3. Check if simulation object exists in memory
+try:
+    # Check if 'simulation' object exists
+    if 'simulation' in locals() or 'simulation' in globals():
+        print("Simulation object found, saving state...")
+        
+        # Save state as XML
+        state = simulation.context.getState(getPositions=True, 
+                                           getVelocities=True, 
+                                           getParameters=True,
+                                           getEnergy=True,
+                                           getForces=True)
+        
+        with open(checkpoint_file, 'w') as f:
+            f.write(XmlSerializer.serialize(state))
+        print(f"State saved as XML: {checkpoint_file}")
+        
+        # Also save as binary checkpoint
+        checkpoint_bin = full_jobname + "_checkpoint.bin"
+        with open(checkpoint_bin, 'wb') as f:
+            simulation.saveCheckpoint(f)
+        print(f"Binary checkpoint saved: {checkpoint_bin}")
+        
+        # Get current step
+        current_step = simulation.currentStep
+        print(f"Current step: {current_step}")
+        
+        # 2.a Simulation parameters (Colab editable)
+        Time = "10" #@param {type:"string"}
+        Integration_timestep = "2" #@param ["0.5", "1", "2", "3", "4"]
+        Temperature = "310" #@param {type:"string"}
+        Pressure = 1 #@param {type:"string"}
+        Force_constant = 700 #@param {type:"slider", min:0, max:2000, step:100}
+        Write_the_trajectory = "10" #@param ["10", "100", "200", "500", "1000"]
+        Write_the_log = "10" #@param ["10", "100", "200", "500", "1000"]
+        Minimization_steps = "20000" #@param ["1000", "5000", "10000", "20000", "50000", "100000"]
+        Total_steps = 5000000 #@param {type:"string"}
+
+        # Save parameters
+        params = {
+            'Jobname': jobname,
+            'Time': Time,
+            'Integration_timestep': Integration_timestep,
+            'Temperature': Temperature,
+            'Pressure': Pressure,
+            'Force_constant': Force_constan,
+            'Write_the_trajectory': Write_the_trajectory,
+            'Write_the_log': Write_the_log,
+            'Minimization_steps': Minimization_steps,
+            'Current_step': current_step,
+            'Total_steps': Total_steps,
+            'Percentage': (current_step/1000000)*100,
+            'Timestamp': time.time()
+        }
+        
+        with open(params_file, 'w') as f:
+            json.dump(params, f, indent=4)
+        print(f"Parameters saved: {params_file}")
+        
+    else:
+        print("Simulation object not found in memory")
+        print("Trying to save from existing files...")
+        
+except Exception as e:
+    print(f"Error during save: {e}")
+    print("Trying alternative save method...")
+
+# 4. Backup all existing files
+print("\nBACKING UP EXISTING FILES:")
+files_to_check = [
+    full_jobname + ".dcd",
+    full_jobname + ".log", 
+    full_jobname + ".rst",
+    full_jobname + ".pdb",
+    checkpoint_file,
+    full_jobname + "_checkpoint.bin"
+]
+
+backup_dir = os.path.join(workDir, 'backup_' + str(int(time.time())))
+os.makedirs(backup_dir, exist_ok=True)
+
+files_copied = 0
+for file_path in files_to_check:
+    if os.path.exists(file_path):
+        file_name = os.path.basename(file_path)
+        backup_path = os.path.join(backup_dir, file_name)
+        shutil.copy(file_path, backup_path)
+        size = os.path.getsize(file_path)/1024/1024
+        print(f"  {file_name} ({size:.1f} MB)")
+        files_copied += 1
+
+if files_copied == 0:
+    print("  No files found!")
+    print("  Checking manually:")
+    !ls -la "{workDir}" | grep -i prot_lig
+
+# 5. Check DCD file for progress
+dcd_file = full_jobname + ".dcd"
+if os.path.exists(dcd_file):
+    try:
+        # Simple method to check frames in DCD
+        import struct
+        with open(dcd_file, 'rb') as f:
+            # Skip to numframes section
+            f.seek(40)
+            num_frames_bytes = f.read(4)
+            if len(num_frames_bytes) == 4:
+                num_frames = struct.unpack('<i', num_frames_bytes)[0]
+                print(f"\nDCD file analysis:")
+                print(f"   Frames: {num_frames}")
+                print(f"   Simulated time: {num_frames * 10} ps")
+                print(f"   Steps: ~{num_frames * 1000}")
+            else:
+                print("Could not read DCD header")
+    except Exception as e:
+        print(f"Error reading DCD: {e}")
+
+# 6. Estimate from log file
+log_file = full_jobname + ".log"
+if os.path.exists(log_file):
+    try:
+        with open(log_file, 'r') as f:
+            lines = f.readlines()
+            if lines:
+                # Find last line with "Progress"
+                for line in reversed(lines[-20:]):
+                    if '"Progress (%)"' in line:
+                        parts = line.split()
+                        if len(parts) > 1:
+                            step_str = parts[1]
+                            if step_str.isdigit():
+                                last_step = int(step_str)
+                                print(f"\nFrom log file:")
+                                print(f"   Last logged step: {last_step:,}")
+                                print(f"   Progress: {last_step/1000000*100:.1f}%")
+                                break
+    except:
+        pass
+
+print("\n" + "="*60)
+print("PROGRESS ESTIMATE:")
+print("   From previous output: Step ~190,000")
+print(f"   Progress: {190000/1000000*100:.1f}%")
+print(f"   Remaining: {1000000-190000:,} steps")
+print("="*60)
+
+print("\nBACKUP PROCESS COMPLETED!")
+print(f"Backup folder: {backup_dir}")
+print("\nIMPORTANT: Copy backup folder to safe location!")
+Backup_file = '/content/drive/MyDrive/fillyourfolder/'  #@param {type:"string"}
+workDir = Google_Drive_Path
+
+!cp -r "{backup_dir}" "{workDir}/MD_BACKUP/"
+
+print(f"\nBackup selesai ke folder: {workDir}/MD_BACKUP/")
+
+print("\nSafe to close Colab now.")
+```
+
+</details>
+
+#### Run Equilibration
+<details>
+  <summary>Lihat Kode</summary>
+  
+```r
+#@title **OPENMM: CONTINUE RUNS AN EQUILIBRATION (NPT ensemble) FROM CHECKPOINT**
+#@markdown Now, let's equilibrate our system! This version will auto-continue if checkpoint exists.
+
+###########################################
+import openmm as mm
+from openmm import *
+from openmm.app import *
+from openmm.unit import *
+import pytraj as pt
+from sys import stdout, exit, stderr
+import os, math, fnmatch, json, time, shutil
+
+#############################################
+# ===== AUTO-DETECT AND CONTINUE FEATURE =====
+print("="*70)
+print("CHECKING FOR PREVIOUS SIMULATION CHECKPOINT")
+print("="*70)
+
+# Define checkpoint file path
+checkpoint_file = os.path.join(workDir, f"{Jobname}_checkpoint.xml")
+checkpoint_bin = os.path.join(workDir, f"{Jobname}_checkpoint.bin")
+params_file = os.path.join(workDir, 'simulation_params.json')
+
+restart = False
+current_step = 0
+total_steps = 0
+
+# Check for checkpoint files
+if os.path.exists(checkpoint_file) or os.path.exists(checkpoint_bin):
+    print("CHECKPOINT FOUND! Previous simulation detected.")
+    print("Options:")
+    print("1. Continue from checkpoint (recommended)")
+    print("2. Start fresh (delete checkpoint files)")
+    
+    # Auto-select continue
+    restart = True
+    print("\nAuto-selecting: CONTINUE FROM CHECKPOINT")
+    
+    # Load parameters if available
+    if os.path.exists(params_file):
+        with open(params_file, 'r') as f:
+            saved_params = json.load(f)
+        current_step = saved_params.get('Current_step', 0)
+        total_steps = saved_params.get('Total_steps', 
+            int(float(Time)*1000 / (float(dt_eq) if dt_eq else 2)))
+        print(f"Previous progress: {current_step:,} / {total_steps:,} steps")
+        print(f"Progress: {current_step/total_steps*100:.1f}%")
+    else:
+        # Estimate from DCD file
+        dcd_file = os.path.join(workDir, f"{Jobname}.dcd")
+        if os.path.exists(dcd_file):
+            try:
+                import struct
+                with open(dcd_file, 'rb') as f:
+                    f.seek(40)
+                    num_frames_bytes = f.read(4)
+                    if len(num_frames_bytes) == 4:
+                        num_frames = struct.unpack('<i', num_frames_bytes)[0]
+                        current_step = num_frames * 1000  # Approximate
+                        print(f"Estimated from DCD: {current_step:,} steps")
+            except:
+                pass
+    
+else:
+    print("NO CHECKPOINT FOUND. Starting new simulation.")
+    restart = False
+
+print("="*70)
+
+#############################################
+# Defining MD simulation parameters
+jobname = os.path.join(workDir, Jobname)
+coordinatefile = crd
+pdbfile = pdb
+topologyfile = top
+
+time_ps = float(Time)*1000
+simulation_time = float(time_ps)*picosecond
+dt = int(dt_eq)*femtosecond
+temperature = float(temperature_eq)*kelvin
+savcrd_freq = int(write_the_trajectory_eq)*picosecond
+print_freq = int(write_the_log_eq)*picosecond
+pressure = float(pressure_eq)*bar
+restraint_fc = int(Force_constant)
+
+nsteps = int(simulation_time.value_in_unit(picosecond)/dt.value_in_unit(picosecond))
+nprint = int(print_freq.value_in_unit(picosecond)/dt.value_in_unit(picosecond))
+nsavcrd = int(savcrd_freq.value_in_unit(picosecond)/dt.value_in_unit(picosecond))
+
+# Update total steps if from checkpoint
+if restart and total_steps > 0:
+    nsteps = total_steps
+else:
+    total_steps = nsteps
+
+#############################################
+# Defining functions to use below:
+def backup_old_log(pattern, string):
+    result = []
+    for root, dirs, files in os.walk("./"):
+        for name in files:
+            if fnmatch.fnmatch(name, pattern):
+                try:
+                    number = int(name[-2])
+                    avail = isinstance(number, int)
+                    if avail == True:
+                        result.append(number)
+                except:
+                    pass
+    if len(result) > 0:
+        maxnumber = max(result)
+    else:
+        maxnumber = 0
+    backup_file = "\#" + string + "." + str(maxnumber + 1) + "#"
+    os.system("mv " + string + " " + backup_file)
+    return backup_file
+
+def restraints(system, crd, fc, restraint_array):
+    boxlx = system.getDefaultPeriodicBoxVectors()[0][0].value_in_unit(nanometers)
+    boxly = system.getDefaultPeriodicBoxVectors()[1][1].value_in_unit(nanometers)
+    boxlz = system.getDefaultPeriodicBoxVectors()[2][2].value_in_unit(nanometers)
+    
+    if fc > 0:
+        posresPROT = CustomExternalForce('k*periodicdistance(x, y, z, x0, y0, z0)^2;')
+        posresPROT.addPerParticleParameter('k')
+        posresPROT.addPerParticleParameter('x0')
+        posresPROT.addPerParticleParameter('y0')
+        posresPROT.addPerParticleParameter('z0')
+        
+        for atom1 in restraint_array:
+            atom1 = int(atom1)
+            xpos = crd.positions[atom1].value_in_unit(nanometers)[0]
+            ypos = crd.positions[atom1].value_in_unit(nanometers)[1]
+            zpos = crd.positions[atom1].value_in_unit(nanometers)[2]
+            posresPROT.addParticle(atom1, [fc, xpos, ypos, zpos])
+        
+        system.addForce(posresPROT)
+    
+    return system
+##############################################
+
+#############################################
+print("\n> Simulation details:\n")
+print("\tJob name = " + jobname)
+print("\tMode = " + ("CONTINUE" if restart else "NEW"))
+print("\tCoordinate file = " + str(coordinatefile))
+print("\tPDB file = " + str(pdbfile))
+print("\tTopology file = " + str(topologyfile))
+
+print("\n\tSimulation_time = " + str(simulation_time))
+print("\tIntegration timestep = " + str(dt))
+print("\tTotal number of steps = " + str(nsteps))
+print("\tCurrent step = " + str(current_step))
+print("\tRemaining steps = " + str(nsteps - current_step))
+
+print("\n\tSave coordinates each " + str(savcrd_freq))
+print("\tPrint in log file each " + str(print_freq))
+
+print("\n\tTemperature = " + str(temperature))
+print("\tPressure = " + str(pressure))
+#############################################
+
+print("\n> Setting the system:\n")
+
+if restart:
+    # ===== CONTINUE FROM CHECKPOINT =====
+    print("\t- Continuing from checkpoint...")
+    
+    # First check which checkpoint file exists
+    if os.path.exists(checkpoint_file):
+        print(f"\t- Loading XML checkpoint: {checkpoint_file}")
+        with open(checkpoint_file, 'r') as f:
+            checkpoint_data = f.read()
+    elif os.path.exists(checkpoint_bin):
+        print(f"\t- Loading binary checkpoint: {checkpoint_bin}")
+        checkpoint_data = checkpoint_bin
+    else:
+        print("\t- ERROR: Checkpoint file not found!")
+        restart = False
+    
+    if restart:
+        # Load topology and create system
+        print("\t- Reading topology and structure file...")
+        prmtop = AmberPrmtopFile(topologyfile)
+        inpcrd = AmberInpcrdFile(coordinatefile)
+        
+        print("\t- Creating system and setting parameters...")
+        system = prmtop.createSystem(
+            nonbondedMethod=PME,
+            nonbondedCutoff=1.0*nanometers,
+            constraints=HBonds,
+            rigidWater=True,
+            ewaldErrorTolerance=0.0005
+        )
+        
+        print("\t- Applying restraints. Force Constant = " + str(Force_constant) + "kJ/mol")
+        pt_system = pt.iterload(coordinatefile, topologyfile)
+        pt_topology = pt_system.top
+        restraint_array = pt.select_atoms('!(:H*) & !(:WAT) & !(:Na+) & !(:Cl-) & !(:Mg+) & !(:K+)', pt_topology)
+        system = restraints(system, inpcrd, restraint_fc, restraint_array)
+        
+        print("\t- Setting barostat...")
+        system.addForce(MonteCarloBarostat(pressure, temperature))
+        
+        print("\t- Setting integrator...")
+        integrator = LangevinIntegrator(temperature, 1.0, dt)
+        integrator.setConstraintTolerance(0.000001)
+        
+        # Create simulation
+        simulation = Simulation(prmtop.topology, system, integrator)
+        
+        # Load checkpoint
+        try:
+            if isinstance(checkpoint_data, str) and checkpoint_data.startswith('<?xml'):
+                # Load from XML
+                state = XmlSerializer.deserialize(checkpoint_data)
+                simulation.context.setState(state)
+            else:
+                # Load from binary
+                with open(checkpoint_data, 'rb') as f:
+                    simulation.loadCheckpoint(f)
+            
+            print(f"\t- Checkpoint loaded successfully!")
+            
+        except Exception as e:
+            print(f"\t- ERROR loading checkpoint: {e}")
+            print("\t- Starting from beginning instead...")
+            restart = False
+
+if not restart:
+    # ===== START NEW SIMULATION =====
+    print("\t- Starting new simulation...")
+    
+    print("\t- Reading topology and structure file...")
+    prmtop = AmberPrmtopFile(topologyfile)
+    inpcrd = AmberInpcrdFile(coordinatefile)
+    
+    print("\t- Creating system and setting parameters...")
+    system = prmtop.createSystem(
+        nonbondedMethod=PME,
+        nonbondedCutoff=1.0*nanometers,
+        constraints=HBonds,
+        rigidWater=True,
+        ewaldErrorTolerance=0.0005
+    )
+    
+    print("\t- Applying restraints. Force Constant = " + str(Force_constant) + "kJ/mol")
+    pt_system = pt.iterload(coordinatefile, topologyfile)
+    pt_topology = pt_system.top
+    restraint_array = pt.select_atoms('!(:H*) & !(:WAT) & !(:Na+) & !(:Cl-) & !(:Mg+) & !(:K+)', pt_topology)
+    system = restraints(system, inpcrd, restraint_fc, restraint_array)
+    
+    print("\t- Setting barostat...")
+    system.addForce(MonteCarloBarostat(pressure, temperature))
+    
+    print("\t- Setting integrator...")
+    integrator = LangevinIntegrator(temperature, 1.0, dt)
+    integrator.setConstraintTolerance(0.000001)
+    
+    simulation = Simulation(prmtop.topology, system, integrator)
+    simulation.context.setPositions(inpcrd.positions)
+    if inpcrd.boxVectors is not None:
+        simulation.context.setPeriodicBoxVectors(*inpcrd.boxVectors)
+    
+    print("\t- Energy minimization: " + str(Minimization_steps) + " steps")
+    simulation.minimizeEnergy(tolerance=10*kilojoule/mole/nanometer, maxIterations=int(Minimization_steps))
+    print("\t-> Potential Energy = " + str(simulation.context.getState(getEnergy=True).getPotentialEnergy()))
+    
+    print("\t- Setting initial velocities...")
+    simulation.context.setVelocitiesToTemperature(temperature)
+    
+    current_step = 0
+
+#############################################
+# Setup file names
+dcd_file = jobname + ".dcd"
+log_file = jobname + ".log"
+rst_file = jobname + ".rst"
+pdb_file = jobname + ".pdb"
+
+# Check if files already exist for append mode
+append_dcd = os.path.exists(dcd_file) and restart
+append_log = os.path.exists(log_file) and restart
+
+print(f"\n> Output files:")
+print(f"\tDCD: {'APPEND' if append_dcd else 'NEW'} -> {dcd_file}")
+print(f"\tLOG: {'APPEND' if append_log else 'NEW'} -> {log_file}")
+print(f"\tRST: {rst_file}")
+print(f"\tPDB: {pdb_file}")
+
+# Create reporters
+print("\n> Setting up reporters...")
+
+# DCD reporter
+if append_dcd:
+    dcd = DCDReporter(dcd_file, nsavcrd, append=True)
+    print("\t- Appending to existing DCD file")
+else:
+    dcd = DCDReporter(dcd_file, nsavcrd)
+    print("\t- Creating new DCD file")
+
+simulation.reporters.append(dcd)
+
+# Log reporter
+if append_log:
+    log_reporter = StateDataReporter(log_file, nprint,
+        step=True, kineticEnergy=True, potentialEnergy=True,
+        totalEnergy=True, temperature=True, volume=True, speed=True,
+        append=True)
+    print("\t- Appending to existing log file")
+else:
+    log_reporter = StateDataReporter(log_file, nprint,
+        step=True, kineticEnergy=True, potentialEnergy=True,
+        totalEnergy=True, temperature=True, volume=True, speed=True)
+    print("\t- Creating new log file")
+
+simulation.reporters.append(log_reporter)
+
+# Console output
+simulation.reporters.append(StateDataReporter(stdout, nprint,
+    step=True, speed=True, progress=True,
+    totalSteps=nsteps, remainingTime=True, separator='\t\t'))
+
+# ===== CHECKPOINT SAVING FUNCTION =====
+def save_checkpoint():
+    """Save current simulation state"""
+    try:
+        # Save as XML
+        state = simulation.context.getState(getPositions=True, getVelocities=True)
+        with open(checkpoint_file, 'w') as f:
+            f.write(XmlSerializer.serialize(state))
+        
+        # Save as binary
+        with open(checkpoint_bin, 'wb') as f:
+            simulation.saveCheckpoint(f)
+        
+        # Save parameters
+        params = {
+            'Jobname': Jobname,
+            'Time': Time,
+            'dt_eq': dt_eq,
+            'temperature_eq': temperature_eq,
+            'pressure_eq': pressure_eq,
+            'Force_constant': Force_constant,
+            'write_the_trajectory_eq': write_the_trajectory_eq,
+            'write_the_log_eq': write_the_log_eq,
+            'Minimization_steps': Minimization_steps,
+            'Current_step': simulation.currentStep,
+            'Total_steps': nsteps,
+            'Percentage': simulation.currentStep/nsteps*100,
+            'Timestamp': time.time()
+        }
+        
+        with open(params_file, 'w') as f:
+            json.dump(params, f, indent=4)
+        
+        return True
+    except Exception as e:
+        print(f"Error saving checkpoint: {e}")
+        return False
+
+# ===== RUN SIMULATION WITH CHECKPOINTS =====
+print(f"\n> {'Continuing' if restart else 'Starting'} simulation...")
+print(f"> Current step: {current_step:,} / Total steps: {nsteps:,}")
+print(f"> Remaining: {nsteps - current_step:,} steps")
+
+# Calculate steps to run
+steps_to_run = nsteps - current_step
+
+if steps_to_run > 0:
+    # Run in chunks to allow periodic checkpoint saving
+    chunk_size = 50000  # Run 50,000 steps at a time
+    checkpoint_interval = 10000  # Save checkpoint every 10,000 steps
+    
+    steps_completed = 0
+    last_checkpoint_step = current_step
+    
+    try:
+        while steps_completed < steps_to_run:
+            # Calculate steps for this chunk
+            steps_this_chunk = min(chunk_size, steps_to_run - steps_completed)
+            
+            print(f"\n> Running {steps_this_chunk:,} steps "
+                  f"({steps_completed:,}/{steps_to_run:,} completed)...")
+            
+            # Run the chunk
+            simulation.step(steps_this_chunk)
+            steps_completed += steps_this_chunk
+            
+            # Save checkpoint periodically
+            if (simulation.currentStep - last_checkpoint_step) >= checkpoint_interval:
+                print("> Saving checkpoint...")
+                if save_checkpoint():
+                    print(f"> Checkpoint saved at step {simulation.currentStep:,}")
+                    last_checkpoint_step = simulation.currentStep
+            
+            # Print progress
+            progress = (current_step + steps_completed) / nsteps * 100
+            print(f"> Progress: {progress:.1f}%")
+            
+    except KeyboardInterrupt:
+        print("\n> SIMULATION INTERRUPTED BY USER")
+        print("> Saving checkpoint before exit...")
+        if save_checkpoint():
+            print(f"> Checkpoint saved at step {simulation.currentStep:,}")
+            print("> You can continue later by running this cell again.")
+        else:
+            print("> ERROR: Could not save checkpoint!")
+        
+        # Clear reporters
+        simulation.reporters.clear()
+        print("> Safe to close Colab.")
+        
+    except Exception as e:
+        print(f"\n> ERROR during simulation: {e}")
+        print("> Attempting to save checkpoint...")
+        save_checkpoint()
+        
+    else:
+        # Simulation completed successfully
+        print(f"\n> Simulation completed!")
+        print(f"> Total steps run: {simulation.currentStep:,}")
+        
+        # Save final checkpoint
+        print("> Saving final checkpoint...")
+        save_checkpoint()
+        
+        # Save final state files
+        print("> Writing final state files...")
+        state = simulation.context.getState(getPositions=True, getVelocities=True)
+        with open(rst_file, 'w') as f:
+            f.write(XmlSerializer.serialize(state))
+        
+        last_frame = int(simulation.currentStep/nsavcrd)
+        print("> Writing coordinate file (frame = " + str(last_frame) + ")...")
+        positions = simulation.context.getState(getPositions=True).getPositions()
+        PDBFile.writeFile(simulation.topology, positions, open(pdb_file, 'w'))
+        
+        print("\n> All files saved:")
+        print(f"   - {dcd_file} (trajectory)")
+        print(f"   - {log_file} (log)")
+        print(f"   - {rst_file} (restart)")
+        print(f"   - {pdb_file} (final structure)")
+        print(f"   - {checkpoint_file} (checkpoint for continue)")
+        
+        # Clear reporters
+        simulation.reporters.clear()
+        
+else:
+    print("\n> Simulation already completed!")
+    print(f"> Total steps: {nsteps:,}")
+    print("> No additional steps to run.")
+
+print("\n> Finished!")
+```
+
+</details>
+
+#### Checkpoint: Runs a Production MD simulation (NPT ensemble) after equilibration
+<details>
+  <summary>Lihat Kode</summary>
+  
+```r
+#@title **OPENMM: START CHECKPOINT MD PRODUCTION**
+
+import os
+import json
+import time
+from google.colab import drive
+from openmm import *
+from openmm.app import *
+from openmm.unit import *
+
+print("="*80)
+print("CONTINUE PRODUCTION FROM EXACT CHECKPOINT")
+print("="*80)
+
+# 1. Mount Drive
+drive.mount('/content/drive')
+
+# 2. Set paths
+Input = '/content/drive/MyDrive/fillyourfolder/' #@param {type:"string"}
+workDir = Google_Drive_Path
+production_jobname = 'prot_lig_prod'
+
+# 3. CHECKPOINT ANALYSIS
+print("\n ANALYZING CHECKPOINT FILES...")
+
+# Checkpoint files
+checkpoint_xml = os.path.join(workDir, f"{production_jobname}_prod_checkpoint.xml")
+checkpoint_bin = os.path.join(workDir, f"{production_jobname}_prod_checkpoint.bin")
+params_file = os.path.join(workDir, 'production_params.json')
+
+# Check which checkpoint exists
+if os.path.exists(checkpoint_xml):
+    print(f"XML checkpoint found: {checkpoint_xml}")
+    checkpoint_file = checkpoint_xml
+    checkpoint_type = 'xml'
+elif os.path.exists(checkpoint_bin):
+    print(f"Binary checkpoint found: {checkpoint_bin}")
+    checkpoint_file = checkpoint_bin
+    checkpoint_type = 'binary'
+else:
+    print(f"No checkpoint file found!")
+    checkpoint_file = None
+
+# 4. CHECK EXISTING PRODUCTION FILES PROPERLY
+print("\n CHECKING EXISTING PRODUCTION FILES...")
+
+# Searching of DCD file
+existing_dcds = []
+for f in os.listdir(workDir):
+    if f.startswith(production_jobname + '_') and f.endswith('.dcd'):
+        # Extract stride number: prot_lig_prod_1.dcd → 1
+        try:
+            # Remove extension
+            name_no_ext = f[:-4]  # remove .dcd
+            # Split by underscore
+            parts = name_no_ext.split('_')
+            # Last part should be number
+            if parts[-1].isdigit():
+                stride_num = int(parts[-1])
+                existing_dcds.append((stride_num, f))
+        except:
+            pass
+
+if existing_dcds:
+    print(f"Found {len(existing_dcds)} DCD files:")
+    for stride_num, filename in sorted(existing_dcds):
+        file_path = os.path.join(workDir, filename)
+        size_mb = os.path.getsize(file_path) / (1024*1024)
+        print(f"  • Stride {stride_num}: {filename} ({size_mb:.1f} MB)")
+    
+    # Get maximum stride number
+    max_stride = max([s for s, _ in existing_dcds])
+    print(f"\n Maximum stride found: {max_stride}")
+    
+    # Check if this stride is complete
+    rst_file = os.path.join(workDir, f"{production_jobname}_{max_stride}.rst")
+    if os.path.exists(rst_file):
+        print(f"Stride {max_stride} is COMPLETE (.rst file exists)")
+        next_stride = max_stride + 1
+    else:
+        print(f"Stride {max_stride} is INCOMPLETE (no .rst file)")
+        print(f"   There's a checkpoint, so stride {max_stride} was interrupted")
+        next_stride = max_stride  # Continue this stride
+    
+else:
+    print("No existing DCD files found.")
+    next_stride = 1
+
+# 5. LOAD PARAMETERS FROM CHECKPOINT
+if checkpoint_file and os.path.exists(params_file):
+    try:
+        with open(params_file, 'r') as f:
+            params = json.load(f)
+        
+        print("\n LOADED CHECKPOINT PARAMETERS:")
+        saved_stride = params.get('Current_stride', 1)
+        saved_step_in_stride = params.get('Current_step_in_stride', 0)
+        total_steps_completed = params.get('Total_steps_completed', 0)
+        
+        print(f"  • Saved stride: {saved_stride}")
+        print(f"  • Step in stride: {saved_step_in_stride:,}")
+        print(f"  • Total steps completed: {total_steps_completed:,}")
+        
+        # Use saved values
+        current_stride = saved_stride
+        current_step_in_stride = saved_step_in_stride
+        
+    except Exception as e:
+        print(f"Error loading parameters: {e}")
+        current_stride = next_stride
+        current_step_in_stride = 0
+else:
+    current_stride = next_stride
+    current_step_in_stride = 0
+
+print("\n" + "="*80)
+print("CONTINUE SETTINGS")
+print("="*80)
+print(f"Production job: {production_jobname}")
+print(f"Current stride: {current_stride}")
+print(f"Step in stride: {current_step_in_stride:,}")
+print(f"Checkpoint file: {checkpoint_file}")
+print("="*80)
+
+# 6. NOW RUN THE SIMULATION
+print("\n READY TO CONTINUE PRODUCTION")
+print("Run the modified Production MD simulation cell now.")
+print("It will use these settings to continue from checkpoint.")
+```
+
+</details>
+
+#### Runs a Production MD simulation (NPT ensemble) after equilibration
+<details>
+  <summary>Lihat Kode</summary>
+  
+```r
+#@title **OPENMM: RUN MD PRODUCTION FROM CHECKPOINT**
+
+###########################################
+import openmm as mm
+from openmm import *
+from openmm.app import *
+from openmm.unit import *
+from sys import stdout, exit, stderr
+import os, math, fnmatch, json, time, shutil
+
+print("="*80)
+print("PRODUCTION MD - CONTINUE FROM CHECKPOINT")
+print("="*80)
+
+# ===== SET VARIABLES MANUALLY =====
+Input = '/content/drive/MyDrive/fillyourfolder/' #@param {type:"string"}
+workDir = Google_Drive_Path
+
+# From previous analysis
+current_stride = 1  # Will be updated later
+current_step_in_stride = 0  # Will be updated from checkpoint
+
+# Checkpoint files
+checkpoint_xml = os.path.join(workDir, f"{production_jobname}_prod_checkpoint.xml")
+checkpoint_bin = os.path.join(workDir, f"{production_jobname}_prod_checkpoint.bin")
+params_file = os.path.join(workDir, 'production_params.json')
+
+# Production parameters (editable in Colab)
+stride_time_prod = 10 #@param {type:"string"}  # 10 ns
+Number_of_strides = 1 #@param {type:"string"}
+dt_prod = 2 #@param ["0.5", "1", "2", "3", "4"]  # 2 fs
+temperature_prod = 310 #@param {type:"string"}  # K
+pressure_prod = 1 #@param {type:"string"}  # bar
+write_the_trajectory_prod = 10 #@param ["10", "100", "200", "500", "1000"]  # ps
+write_the_log_prod = 10 #@param ["10", "100", "200", "500", "1000"]  # ps
+
+# Production parameters (according to previous run)
+stride_time_prod = stride_time_prod  # ns
+Number_of_strides = Number_of_strides
+dt_prod = dt_prod  # fs
+temperature_prod = temperature_prod  # K
+pressure_prod = pressure_prod  # bar
+write_the_trajectory_prod = write_the_trajectory_prod  # ps
+write_the_log_prod = write_the_log_prod  # ps
+
+# File paths
+crd = os.path.join(workDir, 'SYS_gaff2.crd')
+top = os.path.join(workDir, 'SYS_gaff2.prmtop')
+Equilibrated_PDB = 'prot_lig_equil.pdb'
+State_file = 'prot_lig_equil.rst'
+
+# ===== LOAD CHECKPOINT DATA =====
+print("\nLOADING CHECKPOINT DATA...")
+
+if os.path.exists(params_file):
+    with open(params_file, 'r') as f:
+        params = json.load(f)
+    
+    current_stride = params.get('Current_stride', 1)
+    current_step_in_stride = params.get('Current_step_in_stride', 0)
+    total_steps_completed = params.get('Total_steps_completed', 0)
+    
+    print(f"Loaded from checkpoint:")
+    print(f"  Current stride: {current_stride}")
+    print(f"  Step in stride: {current_step_in_stride:,}")
+    print(f"  Total steps completed: {total_steps_completed:,}")
+else:
+    print("No parameter file found. Starting from beginning.")
+
+# ===== CALCULATE SIMULATION PARAMETERS =====
+stride_time_ps = float(stride_time_prod) * 1000
+stride_time = float(stride_time_ps) * picosecond
+nstride = int(Number_of_strides)
+dt = int(dt_prod) * femtosecond
+temperature = float(temperature_prod) * kelvin
+savcrd_freq = int(write_the_trajectory_prod) * picosecond
+print_freq = int(write_the_log_prod) * picosecond
+pressure = float(pressure_prod) * bar
+
+nsteps_per_stride = int(stride_time.value_in_unit(picosecond) / dt.value_in_unit(picosecond))
+nprint = int(print_freq.value_in_unit(picosecond) / dt.value_in_unit(picosecond))
+nsavcrd = int(savcrd_freq.value_in_unit(picosecond) / dt.value_in_unit(picosecond))
+
+# Calculate remaining steps
+steps_remaining_in_stride = nsteps_per_stride - current_step_in_stride
+
+print("\n" + "="*60)
+print("PRODUCTION SETUP")
+print("="*60)
+print(f"Current stride: {current_stride}/{nstride}")
+print(f"Step in stride: {current_step_in_stride:,}/{nsteps_per_stride:,}")
+print(f"Steps remaining: {steps_remaining_in_stride:,}")
+print(f"Progress in stride: {current_step_in_stride/nsteps_per_stride*100:.1f}%")
+print("="*60)
+
+# ===== SETUP SYSTEM =====
+print("\nSETTING UP SYSTEM...")
+
+# Load topology
+prmtop = AmberPrmtopFile(top)
+inpcrd = AmberInpcrdFile(crd)
+
+# Create system
+system = prmtop.createSystem(
+    nonbondedMethod=PME,
+    nonbondedCutoff=1.0*nanometers,
+    constraints=HBonds,
+    rigidWater=True,
+    ewaldErrorTolerance=0.0005
+)
+
+# Add barostat
+system.addForce(MonteCarloBarostat(pressure, temperature))
+
+# Create integrator
+integrator = LangevinIntegrator(temperature, 1.0, dt)
+integrator.setConstraintTolerance(0.000001)
+
+# Create simulation
+simulation = Simulation(prmtop.topology, system, integrator)
+
+# ===== LOAD CHECKPOINT =====
+print(f"\nLOADING CHECKPOINT...")
+
+checkpoint_loaded = False
+if os.path.exists(checkpoint_xml):
+    try:
+        with open(checkpoint_xml, 'r') as f:
+            state_xml = f.read()
+        state = XmlSerializer.deserialize(state_xml)
+        simulation.context.setState(state)
+        checkpoint_loaded = True
+        print("Loaded from XML checkpoint")
+    except Exception as e:
+        print(f"Error loading XML: {e}")
+
+if not checkpoint_loaded and os.path.exists(checkpoint_bin):
+    try:
+        with open(checkpoint_bin, 'rb') as f:
+            simulation.loadCheckpoint(f)
+        checkpoint_loaded = True
+        print("Loaded from binary checkpoint")
+    except Exception as e:
+        print(f"Error loading binary: {e}")
+
+if not checkpoint_loaded:
+    print("Could not load checkpoint. Loading from equilibration restart...")
+    equil_rst_file = os.path.join(workDir, State_file)
+    if os.path.exists(equil_rst_file):
+        with open(equil_rst_file, 'r') as f:
+            simulation.context.setState(XmlSerializer.deserialize(f.read()))
+        print("Loaded from equilibration restart")
+    else:
+        print("No restart file. Using initial coordinates.")
+        simulation.context.setPositions(inpcrd.positions)
+        if inpcrd.boxVectors is not None:
+            simulation.context.setPeriodicBoxVectors(*inpcrd.boxVectors)
+
+# Set simulation step
+simulation.currentStep = current_step_in_stride + ((current_stride - 1) * nsteps_per_stride)
+print(f"Set current step to: {simulation.currentStep:,}")
+
+# ===== SETUP REPORTERS =====
+print(f"\nSETTING UP REPORTERS...")
+
+# File names for current stride
+dcd_file = os.path.join(workDir, f"{production_jobname}_{current_stride}.dcd")
+log_file = os.path.join(workDir, f"{production_jobname}_{current_stride}.log")
+rst_file = os.path.join(workDir, f"{production_jobname}_{current_stride}.rst")
+
+# Check if files already exist
+append_dcd = os.path.exists(dcd_file) and current_step_in_stride > 0
+append_log = os.path.exists(log_file) and current_step_in_stride > 0
+
+print(f"DCD file: {dcd_file} ({'APPEND' if append_dcd else 'NEW'})")
+print(f"LOG file: {log_file} ({'APPEND' if append_log else 'NEW'})")
+
+# Clear existing reporters
+simulation.reporters.clear()
+
+# DCD reporter
+dcd = DCDReporter(dcd_file, nsavcrd, append=append_dcd)
+firstdcdstep = simulation.currentStep + nsavcrd
+dcd._dcd = DCDFile(dcd._out, simulation.topology, simulation.integrator.getStepSize(), 
+                  firstdcdstep, nsavcrd)
+simulation.reporters.append(dcd)
+
+# Log reporter
+simulation.reporters.append(StateDataReporter(log_file, nprint,
+    step=True, kineticEnergy=True, potentialEnergy=True,
+    totalEnergy=True, temperature=True, volume=True, speed=True,
+    append=append_log))
+
+# Console reporter
+simulation.reporters.append(StateDataReporter(stdout, nprint,
+    step=True, speed=True, progress=True,
+    totalSteps=nsteps_per_stride * nstride,
+    remainingTime=True, separator='\t\t'))
+
+print("Reporters ready")
+
+# ===== CHECKPOINT SAVE FUNCTION =====
+def save_production_checkpoint():
+    """Save production checkpoint"""
+    try:
+        # Save state
+        state = simulation.context.getState(getPositions=True, getVelocities=True)
+        with open(checkpoint_xml, 'w') as f:
+            f.write(XmlSerializer.serialize(state))
+        
+        # Save binary
+        with open(checkpoint_bin, 'wb') as f:
+            simulation.saveCheckpoint(f)
+        
+        # Save parameters
+        current_total_steps = simulation.currentStep
+        current_stride_step = current_total_steps - ((current_stride - 1) * nsteps_per_stride)
+        
+        params = {
+            'Production_Jobname': production_jobname,
+            'Current_stride': current_stride,
+            'Current_step_in_stride': current_stride_step,
+            'Total_steps_completed': current_total_steps,
+            'Timestamp': time.time(),
+            'Save_time': time.strftime('%Y-%m-%d %H:%M:%S')
+        }
+        
+        with open(params_file, 'w') as f:
+            json.dump(params, f, indent=4)
+        
+        return True
+    except Exception as e:
+        print(f"Error saving checkpoint: {e}")
+        return False
+
+# ===== RUN SIMULATION =====
+print(f"\n" + "="*80)
+print(f"STARTING/RESUMING PRODUCTION")
+print(f"Stride: {current_stride}")
+print(f"Starting from step: {simulation.currentStep:,}")
+print(f"Target step: {nsteps_per_stride * current_stride:,}")
+print(f"Steps to run: {steps_remaining_in_stride:,}")
+print("="*80)
+
+if steps_remaining_in_stride > 0:
+    # Run in chunks
+    chunk_size = 50000
+    checkpoint_interval = 10000
+    
+    steps_completed = 0
+    last_checkpoint_step = current_step_in_stride
+    
+    try:
+        while steps_completed < steps_remaining_in_stride:
+            steps_this_chunk = min(chunk_size, steps_remaining_in_stride - steps_completed)
+            
+            print(f"\nRunning {steps_this_chunk:,} steps "
+                  f"({steps_completed:,}/{steps_remaining_in_stride:,} in stride)...")
+            
+            simulation.step(steps_this_chunk)
+            steps_completed += steps_this_chunk
+            
+            # Update current position
+            current_step_in_stride = last_checkpoint_step + steps_completed
+            
+            # Save checkpoint periodically
+            if (current_step_in_stride - last_checkpoint_step) >= checkpoint_interval:
+                print("Saving checkpoint...")
+                if save_production_checkpoint():
+                    print(f"Checkpoint saved at step {simulation.currentStep:,}")
+                    last_checkpoint_step = current_step_in_stride
+            
+            # Progress
+            stride_progress = current_step_in_stride / nsteps_per_stride * 100
+            print(f"Stride progress: {stride_progress:.1f}%")
+        
+        # Stride completed
+        print(f"\n" + "="*60)
+        print(f"STRIDE {current_stride} COMPLETED!")
+        print("="*60)
+        
+        # Save final state
+        print("Saving final files...")
+        state = simulation.context.getState(getPositions=True, getVelocities=True)
+        with open(rst_file, 'w') as f:
+            f.write(XmlSerializer.serialize(state))
+        
+        # Clean up checkpoint
+        for f in [checkpoint_xml, checkpoint_bin, params_file]:
+            if os.path.exists(f):
+                os.remove(f)
+                print(f"Removed: {os.path.basename(f)}")
+        
+        print("\nPRODUCTION SIMULATION COMPLETED!")
+        
+    except KeyboardInterrupt:
+        print(f"\n" + "="*60)
+        print("SIMULATION INTERRUPTED")
+        print("="*60)
+        
+        print("Saving checkpoint before exit...")
+        if save_production_checkpoint():
+            print(f"Checkpoint saved at step {simulation.currentStep:,}")
+            print(f"Progress: {current_step_in_stride/nsteps_per_stride*100:.1f}%")
+            print("\nYou can continue later by running this cell again.")
+        else:
+            print("Failed to save checkpoint!")
+        
+    finally:
+        simulation.reporters.clear()
+        
+else:
+    print(f"\nStride {current_stride} already completed!")
+
+print("\n" + "="*80)
+print("PROCESS COMPLETED")
+print("="*80)
+```
+
+</details>
