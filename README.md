@@ -23,7 +23,7 @@ drive.mount('/content/drive', force_remount=True)
 # 2. Define paths
 Input = '/content/drive/MyDrive/fillyourfolder/' #@param {type:"string"}
 workDir = Google_Drive_Path
-full_jobname = os.path.join(workDir, jobname)
+full_jobname = os.path.join(workDir, Jobname)
 
 checkpoint_file = full_jobname + "_checkpoint.xml"
 params_file = os.path.join(workDir, 'simulation_params.json')
@@ -68,7 +68,7 @@ try:
 
         # Save parameters
         params = {
-            'Jobname': jobname,
+            'Jobname': Jobname,
             'Time': Time,
             'Integration_timestep': Integration_timestep,
             'Temperature': Temperature,
