@@ -1,5 +1,10 @@
 # Protein-Ligand Simulation
 
+### EQUILIBRASI
+<img width="500" height="500" alt="image" src="https://github.com/user-attachments/assets/d946dacb-67b5-4897-af34-8cfeac3c0c9b" />
+Equilibrasi adalah tahap **persiapan sistem sebelum simulasi produksi** dalam Molecular Dynamics. Setelah sistem dibangun (protein + ligan + air + ion), sistem tidak langsung bisa disimulasikan — atom-atom berada dalam posisi yang 
+belum stabil secara termodinamika. Tahap equilibrasi bertujuan membawa sistem ke kondisi keseimbangan fisik yang sesungguhnya.
+
 #### Check point Equilibration
 <details>
   <summary>Lihat Kode</summary>
@@ -221,10 +226,6 @@ print("\nSafe to close Colab now.")
 </details>
 
 #### Run Equilibration
-
-<img width="300" height="300" alt="image" src="https://github.com/user-attachments/assets/d946dacb-67b5-4897-af34-8cfeac3c0c9b" />
-
-
 <details>
   <summary>Lihat Kode</summary>
   
@@ -687,6 +688,7 @@ print("\n> Finished!")
 
 </details>
 
+### NPT ENSEMBLE
 #### Checkpoint: Runs a Production MD simulation (NPT ensemble) after equilibration
 <details>
   <summary>Lihat Kode</summary>
@@ -1421,3 +1423,11 @@ print("="*80)
 ```
 
 </details>
+
+### DAFTAR PUSTAKA
+- Arantes, P.R. et al. *Making it Rain: Cloud-Based Molecular Simulations for 
+  Everyone.* J. Chem. Inf. Model. 2021. 
+  https://doi.org/10.1021/acs.jcim.1c00998
+- [Making it Rain GitHub](https://github.com/pablo-arantes/making-it-rain)
+- [OpenMM Documentation](https://openmm.org)
+- [AMBER GAFF2 Force Field](https://ambermd.org)
