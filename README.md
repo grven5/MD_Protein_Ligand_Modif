@@ -7,6 +7,11 @@ Equilibrasi adalah tahap **persiapan sistem sebelum simulasi produksi** dalam Mo
 belum stabil secara termodinamika. Tahap equilibrasi bertujuan membawa sistem ke kondisi keseimbangan fisik yang sesungguhnya.
 
 #### Check point Equilibration
+- Sebelum kita membuat file check point, jalankan sel dibawah ini (untuk membuat file dcd) dan stop running:
+
+<img width="500" height="80" alt="image" src="https://github.com/user-attachments/assets/96734059-bb02-443b-9bd8-9da4faacf259" />
+
+- Lalu jalankan kode dibawah:
 <details>
   <summary>Lihat Kode</summary>
   
@@ -85,7 +90,7 @@ try:
             'Minimization_steps': Minimization_steps,
             'Current_step': current_step,
             'Total_steps': Total_steps,
-            'Percentage': (current_step/Total_steps)*100,
+            'Percentage': (current_step/1000000)*100,
             'Timestamp': time.time()
         }
         
@@ -153,12 +158,14 @@ if os.path.exists(dcd_file):
 
 # 6. Estimate from log file
 log_file = full_jobname + ".log"
+last_step   = None
+Total_steps = int((float(Time) * 1_000_000) / float(Integration_timestep))
+
 if os.path.exists(log_file):
     try:
         with open(log_file, 'r') as f:
             lines = f.readlines()
             if lines:
-                # Find last line with "Progress"
                 for line in reversed(lines[-20:]):
                     if '"Progress (%)"' in line:
                         parts = line.split()
@@ -168,39 +175,20 @@ if os.path.exists(log_file):
                                 last_step = int(step_str)
                                 print(f"\nFrom log file:")
                                 print(f"   Last logged step: {last_step:,}")
-                                print(f"   Progress: {last_step/1000000*100:.1f}%")
+                                print(f"   Progress: {last_step/Total_steps*100:.1f}%")
                                 break
     except:
         pass
 
-print("\n" + "=" * 60)
+print("\n" + "="*60)
 print("PROGRESS ESTIMATE:")
-
-if current_step is not None:
-    estimated_step = current_step
-    source         = "simulation object"
-elif last_step is not None:
-    estimated_step = last_step
-    source         = "log file"
+if last_step is not None:
+    print(f"   Last step : {last_step:,}")
+    print(f"   Progress  : {last_step/Total_steps*100:.1f}%")
+    print(f"   Remaining : {Total_steps-last_step:,} steps")
 else:
-    estimated_step = 0
-    source         = "unknown (no data found)"
-
-dt_fs       = float(Integration_timestep)
-Time_ns     = float(Time)
-Total_steps = int((Time_ns * 1_000_000) / dt_fs)
-
-progress_pct = (estimated_step / Total_steps) * 100
-remaining    = Total_steps - estimated_step
-
-print(f"   Source        : {source}")
-print(f"   Last step     : {estimated_step:,}")
-print(f"   Total steps   : {Total_steps:,}")
-print(f"   Progress      : {progress_pct:.1f}%")
-print(f"   Remaining     : {remaining:,} steps")
-print(f"   Simulated time: {estimated_step * dt_fs / 1_000_000:.2f} ns")
-print(f"   Remaining time: {remaining * dt_fs / 1_000_000:.2f} ns")
-print("=" * 60)
+    print("   Could not determine progress (log not found or not parsed)")
+print("="*60)
 
 print("\nBACKUP PROCESS COMPLETED!")
 print(f"Backup folder: {backup_dir}")
