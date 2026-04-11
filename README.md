@@ -1,4 +1,115 @@
 # Protein-Ligand Simulation
+## Tahapan Preparasi Dinamika
+#### 1. Install Conda Colab
+#### 2. Install dependencies
+#### 3. Import Google Drive
+#### 4. Check if you correctly allocated GPU nodes
+#### 5. Please, provide the necessary input files below: 		
+<details>
+  <summary>Input</summary>
+  
+```r
+- protein.pdb
+- ligand.pdb
+- Protein_PDB_file_name								
+- remove_waters								
+- Ligand_PDB_file_name							
+- Add_ligand_hydrogens
+- Charge
+- Google_Drive_Path
+
+```
+</details>
+<details>
+  <summary>Output</summary>
+  
+```r
+- starting_end.pdb
+- prepareforleap.in
+- ligand_H.pdb
+```
+
+</details>
+
+#### 6. Parameters to generate the protein topology:			
+<details>
+  <summary>Input</summary>
+  
+```r
+  * Force_field : ffI9B							
+	* Water_type : TIP3P									
+	* Size_box
+	* Ions : NaCl
+	* Concentration : 0.15
+	* Ligand_Force_field : GAFF2
+```
+
+</details>
+<details>
+  <summary>Output</summary>
+  
+```r
+  * tleap.in
+	* SYS.pdb
+	* SYS_nw.prmtop
+	* SYS_nw.crd
+	* SYS_gaff2.prmtop
+	* SYS_gaff2.crd
+	* ligand.mol2
+	* ligand.frcmod
+	* ligand_h.pdb
+	* ligand_h_sslink
+	* ligand_h_renum.txt
+	* ligand_h_nonprot.pdb
+	* ligand_gaff.pdb
+	* lig.lib
+	* protein_ligand.pdb
+```
+
+</details>
+
+#### 7. Show 3D structure
+#### 8. View and check the Ligand Interaction Network (LigPlot)
+- Output: initial.html
+#### 9. Parameters for MD Equilibration protocol
+<details>
+  <summary>Output</summary>
+  
+```r
+	* Jobname
+	* Minimization_steps
+	* Time
+	* Integration_timestep
+	* Temperature
+	* Pressure
+	* Force_constant
+	* Write_the_trajectory
+	* Write_the_log
+```
+
+</details>
+
+#### 10. Runs an Equilibration MD simulation (NPT ensemble)
+- ketika start :
+		> Simulation details:
+
+		Job name = /content/drive/MyDrive/dynamic/prot_lig_equil
+		Coordinate file = /content/drive/MyDrive/dynamic/SYS_gaff2.crd
+		PDB file = /content/drive/MyDrive/dynamic/SYS.pdb
+		Topology file = /content/drive/MyDrive/dynamic/SYS_gaff2.prmtop
+<details>
+  <summary>Output</summary>
+  
+```r
+  * prot_lig_equil.log
+  * prot_lig_equil.dcd
+  * prot_lig_equil.rst
+  * prot_lig_equil.pdb
+  * simulation_params.json
+```
+
+</details>
+- Stop ketika sudah 1 ps
 
 ## EQUILIBRASI
 <img width="500" height="500" alt="image" src="https://github.com/user-attachments/assets/d946dacb-67b5-4897-af34-8cfeac3c0c9b" />
@@ -7,7 +118,8 @@ Equilibrasi adalah tahap **persiapan sistem sebelum simulasi produksi** dalam Mo
 belum stabil secara termodinamika. Tahap equilibrasi bertujuan membawa sistem ke kondisi keseimbangan fisik yang sesungguhnya.
 
 #### Check point Equilibration
-- Sebelum kita membuat file check point, jalankan sel dibawah ini (untuk membuat file dcd) dan stop running:
+- Jalankan conda colab sampai dengan pembuatan topologi
+- Sebelum kita membuat file check point, jalankan sel "Parameters for MD Equilibration protocol" (untuk membuat file dcd) dan stop running (cukup stop 1 ps)
 
 <img width="500" height="80" alt="image" src="https://github.com/user-attachments/assets/96734059-bb02-443b-9bd8-9da4faacf259" />
 
