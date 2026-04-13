@@ -117,14 +117,13 @@
 
 Equilibrasi adalah tahap **persiapan sistem sebelum simulasi produksi** dalam Molecular Dynamics. Setelah sistem dibangun (protein + ligan + air + ion), sistem tidak langsung bisa disimulasikan — atom-atom berada dalam posisi yang 
 belum stabil secara termodinamika. Tahap equilibrasi bertujuan membawa sistem ke kondisi keseimbangan fisik yang sesungguhnya.
-
-#### Check point Equilibration
 - Jalankan conda colab sampai dengan pembuatan topologi
 - Sebelum kita membuat file check point, jalankan sel "Parameters for MD Equilibration protocol" (untuk membuat file dcd) dan stop running (cukup stop 1 ps)
 
 <img width="500" height="80" alt="image" src="https://github.com/user-attachments/assets/96734059-bb02-443b-9bd8-9da4faacf259" />
 
 - Lalu jalankan kode dibawah:
+#### Check point Equilibration
 <details>
   <summary>Lihat Kode</summary>
   
