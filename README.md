@@ -1,11 +1,21 @@
-# Protein-Ligand Simulation
+<h1 align="center"><img width="2172" height="724" alt="image" src="https://github.com/user-attachments/assets/8f85ba4c-aa63-4a95-8d9d-c13bb80ef19d" />
+</>
+	“Beyond Structures. Into Dynamics”
+</h1>
+1. Kode ini merupakan modifikasi dari Protein–Ligand Molecular Dynamics Notebook (Arantes et al., 2021), lihat: <a href="https://colab.research.google.com/github/pablo-arantes/making-it-rain/blob/main/Protein_ligand.ipynb#scrollTo=LXyL26HCO8Bu">
+    <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open in Colab"/></a>
+</div>
+2. kode program tersebut sering kali tidak bisa dijalankan karena perubahan enviroment colab, sehingga kami memodifikasi kode agar bisa menjalankan simulasi secara update dan membagikan fitur "pause" untuk simulasi tanppa kehilangan data
+<h3/>
+1. Preparasi Dinamika
+</h3>
 
-# Tahapan Preparasi Dinamika
-#### 1. Install Conda Colab
-#### 2. Install dependencies
-#### 3. Import Google Drive
-#### 4. Check if you correctly allocated GPU nodes
-#### 5. Please, provide the necessary input files below: 		
+##### 1. Install Conda Colab
+CondaColab dalam Molecular Dynamics (MD) adalah alat bantu untuk memasang dan menjalankan lingkungan Conda di Google Colab, sehingga kita bisa menggunakan perangkat lunak simulasi molekuler yang membutuhkan pustaka atau dependensi tertentu.
+##### 2. Install dependencies
+##### 3. Import Google Drive
+##### 4. Check if you correctly allocated GPU nodes
+##### 5. Please, provide the necessary input files below: 		
 <details>
   <summary>Input</summary>
   
