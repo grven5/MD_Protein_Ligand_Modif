@@ -1,7 +1,14 @@
-<h1 align="center"><img width="2172" height="491" alt="673319654-8f85ba4c-aa63-4a95-8d9d-c13bb80ef19d" src="https://github.com/user-attachments/assets/7332d94d-d1f2-4654-b27a-967319e7f087" />
-</>
-	“Beyond Structures. Into Dynamics”
-</h1>
+<h2 align="center"><img width="600" height="90" alt="image" src="https://github.com/user-attachments/assets/a69f269e-bdbf-4f88-a9fd-2c91de4b5e45" /></>
+	
+"Beyond Static Docking. Into Protein-Ligand Dynamics"
+</h2>
+<a href="https://colab.research.google.com/github/pablo-arantes/making-it-rain/blob/main/Protein_ligand.ipynb#scrollTo=LXyL26HCO8Bu">
+    <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="OPENMM: Protein-Ligand"/></a></div>
+	
+<h3/>
+1. Preparasi Dinamika
+</h3>
+
 1. Kode ini merupakan modifikasi dari Protein–Ligand Molecular Dynamics Notebook (Arantes et al., 2021), lihat: <a href="https://colab.research.google.com/github/pablo-arantes/making-it-rain/blob/main/Protein_ligand.ipynb#scrollTo=LXyL26HCO8Bu">
     <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open in Colab"/></a></div>
 2. kode program tersebut sering kali tidak bisa dijalankan karena perubahan enviroment colab, sehingga kami memodifikasi kode agar bisa menjalankan simulasi secara update dan membagikan fitur "pause" untuk simulasi tanppa kehilangan data
