@@ -3,9 +3,9 @@
 	“Beyond Structures. Into Dynamics”
 </h1>
 1. Kode ini merupakan modifikasi dari Protein–Ligand Molecular Dynamics Notebook (Arantes et al., 2021), lihat: <a href="https://colab.research.google.com/github/pablo-arantes/making-it-rain/blob/main/Protein_ligand.ipynb#scrollTo=LXyL26HCO8Bu">
-    <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open in Colab"/></a>
-</div>
+    <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open in Colab"/></a></div>
 2. kode program tersebut sering kali tidak bisa dijalankan karena perubahan enviroment colab, sehingga kami memodifikasi kode agar bisa menjalankan simulasi secara update dan membagikan fitur "pause" untuk simulasi tanppa kehilangan data
+
 <h3/>
 1. Preparasi Dinamika
 </h3>
