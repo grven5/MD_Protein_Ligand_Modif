@@ -1,4 +1,4 @@
-<h1 align="center"><img width="2172" height="724" alt="image" src="https://github.com/user-attachments/assets/8f85ba4c-aa63-4a95-8d9d-c13bb80ef19d" />
+<h1 align="center"><img width="2172" height="491" alt="673319654-8f85ba4c-aa63-4a95-8d9d-c13bb80ef19d" src="https://github.com/user-attachments/assets/7332d94d-d1f2-4654-b27a-967319e7f087" />
 </>
 	“Beyond Structures. Into Dynamics”
 </h1>
