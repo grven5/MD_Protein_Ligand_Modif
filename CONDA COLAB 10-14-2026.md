@@ -3,11 +3,13 @@ Notebook mengalami ketidakcocokan antara environment Python, CondaColab, Pixi, d
 
 Instalisasi conda colab dari ipynb original ganti kode "Install conda colab" dengan kode berikut:
 
+```r
 #@title **Install Conda Colab**
 #@markdown It will restart the kernel (session), don't worry.
 
 !pip install -q condacolab
 import condacolab
 condacolab.install()
+```
 
 Bila tertulis "✨🍰✨ Everything looks OK!" lanjutkan "Install dependencies"
