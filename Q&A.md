@@ -16,6 +16,8 @@
 <h3/>
 1. Bagaimana mengatasi grafik dinamika dihasilkan tidak sampai (misal 10) ns, sedangkan MD Production telah melewati 10 ns
 </h3>
+
+---
 Kami mengambil contoh misalkan produksi diatur 20 ns, saat produksi sedang melewati 10 ns, dan anda lupa menyimpannya ke trajectory, data produksi sebelumnya akan hilang. Perlu diketahui Trajectory berfungsi untuk menyimpan data frame produksi anda sebelumnya. Ketika anda melanjutkan simulasi (continue from checkpoint), maka produksi frame itu dilanjutkan pada waktu saat anda terakhir menyimpan di trajectory (misalkan anda ingat menyimpan di trajectory saat 5 ns, maka produksi sebenarnya akan melanjutkan dari 5 ns bukan 10 ns).
 
 Saran kami adalah
@@ -47,6 +49,7 @@ Notes :
 2. Mengapa grafik simulasi Protein-Ligand saya untuk Interaction Energy menampilkan fluktuaktif tidak wajar ? sedangkan RMSD dan grafik lainnya terlihat normal
 </h3>
 
+---
 <div align="center">
   <img width="500" height="250" alt="image" src="https://github.com/user-attachments/assets/cadd0b89-5a1e-415f-a123-5baf207ea7d0" />
 </div>
