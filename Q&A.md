@@ -64,7 +64,9 @@ Saran kami :
 3. Terdapat masalah perubahan enviroment python
 </h3>
 Selalu pantau di colab, versi python sekarang digunakan google colab, perubahan versi python menyebabkan perubahan enviroment kode colab digunakan :
-```r
+
+```python
 !python --version
 ```
+
 Lebih lanjut, gantilah kode menggunakan bahasa python tersebut
