@@ -17,35 +17,46 @@ Bila tertulis "✨🍰✨ Everything looks OK!" lanjutkan "Install dependencies"
 
 ```r
 #@title **Install dependencies**
-import subprocess
+#@markdown It will take a few minutes, please, drink a coffee and wait. ;-)
+import subprocess, shutil, glob, sys
 
-def run(cmd):
+def run(cmd, must=True):
     print(f">>> {cmd}")
     r = subprocess.run(cmd, shell=True, capture_output=True, text=True)
     if r.returncode != 0:
-        print(r.stdout[-2000:])
-        print(r.stderr[-3000:])
-        raise RuntimeError(f"Gagal: {cmd}")
+        print("STDOUT:", r.stdout[-2500:])
+        print("STDERR:", r.stderr[-3500:])
+        if must:
+            raise RuntimeError(f"Gagal: {cmd}")
+    return r.returncode == 0
 
-# 0) Pastikan mamba tersedia (jalankan sekali; runtime akan restart otomatis)
-try:
-    import condacolab
-    condacolab.check()
-except ImportError:
-    run("pip install -q condacolab")
-    import condacolab
-    condacolab.install()   # runtime restart -> jalankan ulang cell ini setelahnya
+# Cari mamba (PATH dulu, lalu lokasi umum condacolab)
+cands = [shutil.which("mamba")] + glob.glob("/content/.pixi/envs/*/bin/mamba") \
+        + glob.glob("/opt/conda/bin/mamba") + glob.glob("/usr/local/bin/mamba")
+MAMBA = next((c for c in cands if c), None)
+print("Kernel python:", sys.executable)
+print("mamba:", MAMBA)
+assert MAMBA, "mamba tidak ditemukan: pastikan condacolab.install() sudah selesai dan kernel sudah restart"
 
-# 1) Paket utama via conda-forge (termasuk pytraj)
-run("mamba install -q -y -c conda-forge "
-    "ambertools pytraj openmm pdbfixer parmed mdtraj rdkit openbabel "
-    "mdanalysis prolif seaborn py3dmol scipy pandas matplotlib")
+# 1) Semua paket lewat conda, satu perintah (tanpa pip uninstall, tanpa force-reinstall)
+run(f"{MAMBA} install -q -y -c conda-forge "
+    "numpy scipy pandas matplotlib seaborn "
+    "ambertools openmm pdbfixer parmed mdtraj "
+    "rdkit mdanalysis prolif py3dmol")
 
-# 2) Paket yang tidak ada di conda-forge
-run("pip install -q git+https://github.com/pablo-arantes/biopandas")
+# 2) biopandas: --no-deps supaya pip tidak menyentuh numpy/pandas
+run("pip install -q --no-deps looseversion")
+run("pip install -q --no-deps git+https://github.com/pablo-arantes/biopandas")
 
-import openmm, parmed, pytraj, MDAnalysis, prolif, rdkit, mdtraj
-print('OpenMM', openmm.__version__, '| semua paket OK')
+# 3) Cek di proses Python baru
+check = (
+    "import numpy, scipy, pandas, matplotlib, seaborn, openmm, pdbfixer, parmed, "
+    "mdtraj, pytraj, MDAnalysis, rdkit, prolif, py3Dmol; "
+    "from biopandas.pdb import PandasPdb; "
+    "print('numpy', numpy.__version__, '| OpenMM', openmm.__version__, '| SEMUA OK')"
+)
+run(f'python -c "{check}"')
+print("\nSelesai. Instalisasi Dependencies Berhasil.")
 ```
 2. Selanjutnya jalankan kode "Load Dependencies" :
 ```r
