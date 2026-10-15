@@ -1547,3 +1547,7 @@ print("="*80)
 - [Making it Rain GitHub](https://github.com/pablo-arantes/making-it-rain)
 - [OpenMM Documentation](https://openmm.org)
 - [AMBER GAFF2 Force Field](https://ambermd.org)
+
+<h3/>
+📝 RINGKASAN
+</h3>
