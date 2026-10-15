@@ -2,15 +2,17 @@
 	
 "Beyond Static Docking. Into Protein-Ligand Dynamics"
 </h2>
+<div align="center">
 <a href="https://colab.research.google.com/github/pablo-arantes/making-it-rain/blob/main/Protein_ligand.ipynb#scrollTo=LXyL26HCO8Bu">
-  <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="OPENMM: Protein-Ligand"/></a>
+  <img src="https://img.shields.io/badge/Open%20in%20Colab-F9AB00?logo=googlecolab&logoColor=white&style=for-the-badge" alt="OPENMM: Protein-Ligand"/></a>
 <a href="https://github.com/grven5/MD_Protein_Ligand_Modif/blob/main/LICENSE">
-  <img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"/></a>
+  <img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge" alt="License: MIT"/></a>
 <a href="https://openmm.org/">
-  <img src="https://img.shields.io/badge/OpenMM-MD%20Engine-007ec6?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMzAgMTIwIj48cGF0aCBkPSJNODMuMyAzMS43QTQwIDQwIDAgMSAwIDgzLjMgODguMyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjE4IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cG9seWdvbiBwb2ludHM9IjEwNiw2MCA5OSw3Mi4xIDg1LDcyLjEgNzgsNjAgODUsNDcuOSA5OSw0Ny45IiBmaWxsPSJub25lIiBzdHJva2U9IiNmYmJmMjQiIHN0cm9rZS13aWR0aD0iOSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxsaW5lIHgxPSIxMDYiIHkxPSI2MCIgeDI9IjExOSIgeTI9IjYwIiBzdHJva2U9IiNmYmJmMjQiIHN0cm9rZS13aWR0aD0iOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8%2BPC9zdmc%2B&labelColor=555" alt="OpenMM"/></a>
+  <img src="https://img.shields.io/badge/OpenMM-MD%20Engine-007ec6?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMzAgMTIwIj48cGF0aCBkPSJNODMuMyAzMS43QTQwIDQwIDAgMSAwIDgzLjMgODguMyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjE4IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cG9seWdvbiBwb2ludHM9IjEwNiw2MCA5OSw3Mi4xIDg1LDcyLjEgNzgsNjAgODUsNDcuOSA5OSw0Ny45IiBmaWxsPSJub25lIiBzdHJva2U9IiNmYmJmMjQiIHN0cm9rZS13aWR0aD0iOSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxsaW5lIHgxPSIxMDYiIHkxPSI2MCIgeDI9IjExOSIgeTI9IjYwIiBzdHJva2U9IiNmYmJmMjQiIHN0cm9rZS13aWR0aD0iOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8%2BPC9zdmc%2B&labelColor=555&style=for-the-badge" alt="OpenMM"/></a>
 <a href="https://github.com/pablo-arantes/making-it-rain">
-  <img src="https://img.shields.io/badge/Making--it--rain-Original%20Repo-007ec6?logo=github&logoColor=white&labelColor=555" alt="Making-it-rain"/></a>
-	
+  <img src="https://img.shields.io/badge/Making--it--rain-Original%20Repo-007ec6?logo=github&logoColor=white&labelColor=555&style=for-the-badge" alt="Making-it-rain"/></a>
+</div>
+
 <h3/>
 1. Preparasi Dinamika
 </h3>
