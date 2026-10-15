@@ -14,23 +14,208 @@
 </div>
 
 <h3/>
-1. Preparasi Dinamika
+📄 LATAR BELAKANG
 </h3>
 
 1. Kode ini merupakan modifikasi dari Protein–Ligand Molecular Dynamics Notebook (Arantes et al., 2021), lihat: <a href="https://colab.research.google.com/github/pablo-arantes/making-it-rain/blob/main/Protein_ligand.ipynb#scrollTo=LXyL26HCO8Bu">
     <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open in Colab"/></a></div>
 2. kode program tersebut sering kali tidak bisa dijalankan karena perubahan enviroment colab, sehingga kami memodifikasi kode agar bisa menjalankan simulasi secara update dan membagikan fitur "pause" untuk simulasi tanppa kehilangan data
 
-<h3/>
-1. Preparasi Dinamika
-</h3>
 
-##### 1. Install Conda Colab
+### 🧬 INSTALISASI ENVIROMENT DINAMIKA
+---
+
+#### 1. Install Conda Colab
 CondaColab dalam Molecular Dynamics (MD) adalah alat bantu untuk memasang dan menjalankan lingkungan Conda di Google Colab, sehingga kita bisa menggunakan perangkat lunak simulasi molekuler yang membutuhkan pustaka atau dependensi tertentu.
-##### 2. Install dependencies
-##### 3. Import Google Drive
-##### 4. Check if you correctly allocated GPU nodes
-##### 5. Please, provide the necessary input files below: 		
+```r
+#@title **Install Conda Colab**
+#@markdown It will restart the kernel (session), don't worry.
+
+!pip install -q condacolab
+import condacolab
+condacolab.install()
+```
+<h5 align="right">[Update: 10/15/2026]</h5>
+
+#### 2. Menyiapkan dependencies
+dependencies adalah paket perangkat lunak atau pustaka yang dibutuhkan agar program simulasi dan analisis dapat berjalan dengan benar.
+<details>
+  <summary>Instal dependencies - menginstal paket untuk MD</summary>
+  
+```r
+#@title **Install dependencies**
+#@markdown It will take a few minutes, please, drink a coffee and wait. ;-)
+import subprocess
+
+def run(cmd):
+    print(f">>> {cmd}")
+    r = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout[-2000:])
+        print(r.stderr[-3000:])
+        raise RuntimeError(f"Gagal: {cmd}")
+
+# 1) Semua paket utama lewat conda dalam SATU perintah
+run("mamba install -q -y -c conda-forge "
+    "ambertools openmm pdbfixer parmed mdtraj rdkit openbabel "
+    "mdanalysis prolif seaborn py3dmol scipy pandas matplotlib")
+
+# 2) Hanya yang tidak ada di conda-forge
+run("pip install -q git+https://github.com/pablo-arantes/biopandas")
+
+# 3) Cek hasilnya
+run("python -c \"import openmm, parmed, pytraj, MDAnalysis, prolif, rdkit, mdtraj; "
+    "print('OpenMM', openmm.__version__, '| semua paket OK')\"")
+```
+</details>
+<details>
+  <summary>Load Dependencies - Memuat paket telah tersimpan</summary>
+  
+```r
+#@title **Load dependencies**
+from openmm import app, unit
+from openmm.app import HBonds, NoCutoff, PDBFile
+import parmed as pmd
+from biopandas.pdb import PandasPdb
+import openmm as mm
+from openmm import *
+from openmm.app import *
+from openmm.unit import *
+import os
+import urllib.request
+import numpy as np
+import MDAnalysis as mda
+import py3Dmol
+import pytraj as pt
+import platform
+import scipy.cluster.hierarchy
+from scipy.spatial.distance import squareform
+import scipy.stats as stats
+import matplotlib.pyplot as plt
+import pandas as pd
+from scipy.interpolate import griddata
+import seaborn as sb
+from statistics import mean, stdev
+from pytraj import matrix
+from matplotlib import colors
+from matplotlib_inline.backend_inline import set_matplotlib_formats
+```
+</details>
+<b>Tabel 1</b>. Paket-Paket Dependencies
+<table>
+  <thead>
+    <tr>
+      <th width="60">No.</th>
+      <th width="180">Nama Paket</th>
+      <th width="700">Fungsi Utama</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>1</td><td><code>ambertools</code></td><td>Preparasi sistem biomolekul, parameterisasi, dan analisis energi MD</td></tr>
+    <tr><td>2</td><td><code>openmm</code></td><td>Menjalankan simulasi Molecular Dynamics</td></tr>
+    <tr><td>3</td><td><code>pdbfixer</code></td><td>Memperbaiki struktur protein, termasuk residu atau atom yang hilang</td></tr>
+    <tr><td>4</td><td><code>parmed</code></td><td>Mengelola dan mengonversi parameter serta topologi sistem biomolekul</td></tr>
+    <tr><td>5</td><td><code>mdtraj</code></td><td>Analisis trajektori MD, RMSD, RMSF, dan jarak atom</td></tr>
+    <tr><td>6</td><td><code>rdkit</code></td><td>Manipulasi struktur kimia, deskriptor molekul, dan cheminformatics</td></tr>
+    <tr><td>7</td><td><code>openbabel</code></td><td>Konversi format file molekul dan preparasi struktur ligan</td></tr>
+    <tr><td>8</td><td><code>mdanalysis</code></td><td>Analisis trajektori dan interaksi protein–ligan</td></tr>
+    <tr><td>9</td><td><code>prolif</code></td><td>Analisis interaksi protein–ligan, termasuk hydrogen bond dan kontak hidrofobik</td></tr>
+    <tr><td>10</td><td><code>seaborn</code></td><td>Membuat grafik statistik</td></tr>
+    <tr><td>11</td><td><code>py3dmol</code></td><td>Visualisasi struktur molekul secara interaktif dalam 3D</td></tr>
+    <tr><td>12</td><td><code>scipy</code></td><td>Komputasi ilmiah dan analisis matematis</td></tr>
+    <tr><td>13</td><td><code>pandas</code></td><td>Pengolahan data tabular</td></tr>
+    <tr><td>14</td><td><code>matplotlib</code></td><td>Pembuatan grafik dan visualisasi data</td></tr>
+    <tr><td>15</td><td><code>biopandas</code></td><td>Membaca dan mengolah data struktur biomolekul, terutama file PDB</td></tr>
+  </tbody>
+</table>
+
+#### 3. Import Drive dan Periksa GPU	
+<details>
+  <summary>Import Drive - Hubungkan ke Google Drive</b></summary>
+	
+```r
+#@title ### **Import Google Drive**
+#@markdown Click in the "Run" buttom to make your Google Drive accessible.
+from google.colab import drive
+
+drive.flush_and_unmount()
+drive.mount('/content/drive', force_remount=True)
+```
+
+</details>
+<details>
+  <summary>Lihat Alokasi GPU</b></summary>
+	
+```r
+#@title **Check if you correctly allocated GPU nodes**
+import subprocess
+
+try:
+    # Using subprocess to run the command and capture output
+    gpu_info = subprocess.check_output(["nvidia-smi"], text=True, stderr=subprocess.STDOUT)
+    if "failed" in gpu_info.lower():
+        print('Select the Runtime > "Change runtime type" menu to enable a GPU accelerator, ')
+        print('and then re-execute this cell.')
+    else:
+        print(gpu_info)
+except (subprocess.CalledProcessError, FileNotFoundError):
+    print('Select the Runtime > "Change runtime type" menu to enable a GPU accelerator, ')
+    print('and then re-execute this cell.')
+```
+
+</details>
+
+
+### 🧬 PEMBUATAN TOPOLOGI - PARAMETER
+---
+Tahap pembuatan topologi bertujuan menetapkan parameter fisik dan kimia protein, ligan, air, serta ion agar sistem siap digunakan dalam simulasi Molecular Dynamics. Parameter seperti protein force field, water model, jenis ion, dan ligand force field menentukan representasi interaksi atomik serta karakteristik sistem selama simulasi.
+
+<b>Tabel 2</b>. Jenis Parameter dan Topologi
+<table>
+  <thead>
+    <tr>
+      <th width="180">Kategori</th>
+      <th width="150">Parameter</th>
+      <th width="700">Perbedaan Utama</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td rowspan="2">Protein Force Field</td>
+      <td><code>ff14SB</code></td>
+      <td>Parameter protein AMBER versi 2014.</td>
+    </tr>
+    <tr>
+      <td><code>ff19SB</code></td>
+      <td>Pembaruan parameter backbone protein.</td>
+    </tr>
+    <tr>
+      <td rowspan="2">Water Model</td>
+      <td><code>TIP3P</code></td>
+      <td>Model air tiga titik.</td>
+    </tr>
+    <tr>
+      <td><code>OPC</code></td>
+      <td>Model air empat titik.</td>
+    </tr>
+    <tr>
+      <td rowspan="2">Ion Type</td>
+      <td><code>NaCl</code></td>
+      <td>Ion natrium dan klorida.</td>
+    </tr>
+    <tr>
+      <td><code>KCl</code></td>
+      <td>Ion kalium dan klorida.</td>
+    </tr>
+    <tr>
+      <td>Ligand Force Field</td>
+      <td><code>GAFF2</code></td>
+      <td>Parameter ligan organik kecil.</td>
+    </tr>
+  </tbody>
+</table>
+
+#### 5. Please, provide the necessary input files below:		
 <details>
   <summary>Input</summary>
   
@@ -137,9 +322,9 @@ CondaColab dalam Molecular Dynamics (MD) adalah alat bantu untuk memasang dan me
 </details>
 - Stop ketika sudah 1 ps
 
-# EQUILIBRASI
-<img width="500" height="500" alt="image" src="https://github.com/user-attachments/assets/d946dacb-67b5-4897-af34-8cfeac3c0c9b" />
 
+### 🧬 EQUILIBRASI - STABILISASI TEMPERATUR, TEKANAN, SISTEM ENERGI
+---
 Equilibrasi adalah tahap **persiapan sistem sebelum simulasi produksi** dalam Molecular Dynamics. Setelah sistem dibangun (protein + ligan + air + ion), sistem tidak langsung bisa disimulasikan — atom-atom berada dalam posisi yang 
 belum stabil secara termodinamika. Tahap equilibrasi bertujuan membawa sistem ke kondisi keseimbangan fisik yang sesungguhnya.
 - Jalankan conda colab sampai dengan pembuatan topologi
@@ -1073,10 +1258,46 @@ print("INTEGRITY CHECK COMPLETE")
 print("=" * 80)
 
 ```
-
 </details>
 
-# NPT ENSEMBLE
+<b>Tabel 3</b>. Contoh Analisis Hasil Equilibrasi 
+<table>
+  <thead>
+    <tr>
+      <th width="60">No.</th>
+      <th width="250">Nama File</th>
+      <th width="100">Tipe</th>
+      <th width="100">Status</th>
+      <th width="500">Detail</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>1</td><td><code>N5.pdb</code></td><td>PDB</td><td>OK</td><td>2.2 KB</td></tr>
+    <tr><td>2</td><td><code>SYS.pdb</code></td><td>PDB</td><td>OK</td><td>3000.3 KB</td></tr>
+    <tr><td>3</td><td><code>SYS_gaff2.crd</code></td><td>OTHER</td><td>OK</td><td>1585.1 KB</td></tr>
+    <tr><td>4</td><td><code>SYS_gaff2.prmtop</code></td><td>PRMTOP</td><td>OK</td><td>8.1 MB</td></tr>
+    <tr><td>5</td><td><code>SYS_nw.crd</code></td><td>OTHER</td><td>OK</td><td>171.2 KB</td></tr>
+    <tr><td>6</td><td><code>SYS_nw.pdb</code></td><td>PDB</td><td>OK</td><td>314.3 KB</td></tr>
+    <tr><td>7</td><td><code>SYS_nw.prmtop</code></td><td>PRMTOP</td><td>OK</td><td>2.1 MB</td></tr>
+    <tr><td>8</td><td><code>ligand_H.pdb</code></td><td>PDB</td><td>OK</td><td>3.7 KB</td></tr>
+    <tr><td>9</td><td><code>ligand_gaff.pdb</code></td><td>PDB</td><td>OK</td><td>2.4 KB</td></tr>
+    <tr><td>10</td><td><code>ligand_h.pdb</code></td><td>PDB</td><td>OK</td><td>2.9 KB</td></tr>
+    <tr><td>11</td><td><code>ligand_h_nonprot.pdb</code></td><td>PDB</td><td>OK</td><td>3.0 KB</td></tr>
+    <tr><td>12</td><td><code>prot_lig_equil.dcd</code></td><td>DCD</td><td>OK</td><td>1017.9 MB (OpenMM DCD format)</td></tr>
+    <tr><td>13</td><td><code>prot_lig_equil.log</code></td><td>LOG</td><td>OK</td><td>196.5 KB; last step: 10,000,000</td></tr>
+    <tr><td>14</td><td><code>prot_lig_equil.pdb</code></td><td>PDB</td><td>OK</td><td>3518.3 KB</td></tr>
+    <tr><td>15</td><td><code>prot_lig_equil.rst</code></td><td>RESTART</td><td>OK</td><td>7174.9 KB</td></tr>
+    <tr><td>16</td><td><code>protein.pdb</code></td><td>PDB</td><td>OK</td><td>188.4 KB</td></tr>
+    <tr><td>17</td><td><code>protein_ligand.pdb</code></td><td>PDB</td><td>OK</td><td>189.0 KB</td></tr>
+    <tr><td>18</td><td><code>simulation_params.json</code></td><td>JSON</td><td>OK</td><td>13 keys</td></tr>
+    <tr><td>19</td><td><code>starting_end.pdb</code></td><td>PDB</td><td>OK</td><td>186.1 KB</td></tr>
+  </tbody>
+</table>
+
+
+### 🧬 NPT ENSEMBLE — MD PRODUCTION
+---
+
 #### Checkpoint: Runs a Production MD simulation (NPT ensemble) after equilibration
 <details>
   <summary>Lihat Kode</summary>
@@ -1540,7 +1761,8 @@ print("="*80)
 
 </details>
 
-### DAFTAR PUSTAKA
+### 📝 DAFTAR PUSTAKA
+---
 - Arantes, P.R. et al. *Making it Rain: Cloud-Based Molecular Simulations for 
   Everyone.* J. Chem. Inf. Model. 2021. 
   https://doi.org/10.1021/acs.jcim.1c00998
@@ -1548,6 +1770,4 @@ print("="*80)
 - [OpenMM Documentation](https://openmm.org)
 - [AMBER GAFF2 Force Field](https://ambermd.org)
 
-<h3/>
-📝 RINGKASAN
-</h3>
+
