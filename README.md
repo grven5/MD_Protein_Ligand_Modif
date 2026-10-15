@@ -3,7 +3,13 @@
 "Beyond Static Docking. Into Protein-Ligand Dynamics"
 </h2>
 <a href="https://colab.research.google.com/github/pablo-arantes/making-it-rain/blob/main/Protein_ligand.ipynb#scrollTo=LXyL26HCO8Bu">
-    <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="OPENMM: Protein-Ligand"/></a></div>
+    <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="OPENMM: Protein-Ligand"/></a>
+<a href="https://github.com/grven5/MD_Protein_Ligand_Modif/blob/main/LICENSE">
+  <img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"/></a>
+<a href="https://openmm.org/">
+    <img src="openmm-engine.svg" alt="Powered by OpenMM"/></a>
+<a href="https://github.com/pablo-arantes/making-it-rain">
+  <img src="openmm-based-on.svg" alt="Based on Making-it-rain"/></a>
 	
 <h3/>
 1. Preparasi Dinamika
