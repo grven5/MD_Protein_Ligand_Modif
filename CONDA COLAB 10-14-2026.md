@@ -17,7 +17,6 @@ Bila tertulis "✨🍰✨ Everything looks OK!" lanjutkan "Install dependencies"
 
 ```r
 #@title **Install dependencies**
-#@markdown It will take a few minutes, please, drink a coffee and wait. ;-)
 import subprocess
 
 def run(cmd):
@@ -28,17 +27,25 @@ def run(cmd):
         print(r.stderr[-3000:])
         raise RuntimeError(f"Gagal: {cmd}")
 
-# 1) Semua paket utama lewat conda dalam SATU perintah (versi konsisten)
+# 0) Pastikan mamba tersedia (jalankan sekali; runtime akan restart otomatis)
+try:
+    import condacolab
+    condacolab.check()
+except ImportError:
+    run("pip install -q condacolab")
+    import condacolab
+    condacolab.install()   # runtime restart -> jalankan ulang cell ini setelahnya
+
+# 1) Paket utama via conda-forge (termasuk pytraj)
 run("mamba install -q -y -c conda-forge "
-    "ambertools openmm pdbfixer parmed mdtraj rdkit openbabel "
+    "ambertools pytraj openmm pdbfixer parmed mdtraj rdkit openbabel "
     "mdanalysis prolif seaborn py3dmol scipy pandas matplotlib")
 
-# 2) Hanya yang tidak ada di conda-forge
+# 2) Paket yang tidak ada di conda-forge
 run("pip install -q git+https://github.com/pablo-arantes/biopandas")
 
-# 3) Cek hasilnya
-run("python -c \"import openmm, parmed, pytraj, MDAnalysis, prolif, rdkit, mdtraj; "
-    "print('OpenMM', openmm.__version__, '| semua paket OK')\"")
+import openmm, parmed, pytraj, MDAnalysis, prolif, rdkit, mdtraj
+print('OpenMM', openmm.__version__, '| semua paket OK')
 ```
 2. Selanjutnya jalankan kode "Load Dependencies" :
 ```r
