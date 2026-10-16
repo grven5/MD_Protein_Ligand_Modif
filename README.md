@@ -1765,11 +1765,11 @@ print("="*80)
 
 ### 📝 DAFTAR PUSTAKA
 ---
-- Arantes, P.R. et al. *Making it Rain: Cloud-Based Molecular Simulations for 
-  Everyone.* J. Chem. Inf. Model. 2021. 
-  https://doi.org/10.1021/acs.jcim.1c00998
-- [Making it Rain GitHub](https://github.com/pablo-arantes/making-it-rain)
-- [OpenMM Documentation](https://openmm.org)
-- [AMBER GAFF2 Force Field](https://ambermd.org)
+- Agosta, F., & Cozzini, P. (2024). A Combined Molecular Dynamics and Hydropathic INTeraction (HINT) Approach to Investigate Protein Flexibility: The PPARγ Case Study. Molecules, 29(10), 2234. https://doi.org/10.3390/molecules29102234
+- Arantes, P. R., Polêto, M. D., Pedebos, C., & Ligabue-Braun, R. (2021). Making it Rain: Cloud-Based Molecular Simulations for Everyone. Journal of Chemical Information and Modeling, 61(10), 4852–4856. https://doi.org/10.1021/acs.jcim.1c00998
+- Braun, E., Gilmer, J., Mayes, H. B., Mobley, D. L., Monroe, J. I., Prasad, S., & Zuckerman, D. M. (2018). Best Practices for Foundations in Molecular Simulations [Article v1.0]. Living Journal of Computational Molecular Science, 1(1), 5957. https://doi.org/10.33011/livecoms.1.1.5957
+- Fedai, M., Kwansa, A. L., & Yingling, Y. (2025). Cloud-based molecular dynamics simulations with AMBER: An interactive “collabortutorial” via Google Colab. Elsevier BV. https://doi.org/10.2139/ssrn.5282789
+- Gallo, M. T., Grant, B. J., Teodoro, M. L., Melton, J., Cieplak, P., Phillips, G. N., Jr., & Stec, B. (2009). Novel procedure for thermal equilibration in molecular dynamics simulation. Molecular Simulation, 35(5), 349–357. https://doi.org/10.1080/08927020802647272
+
 
 
