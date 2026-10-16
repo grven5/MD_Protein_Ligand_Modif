@@ -1298,6 +1298,7 @@ print("=" * 80)
 ### 🧬 NPT ENSEMBLE — MD PRODUCTION
 ---
 
+MD Production (Molecular Dynamics Production) adalah tahap utama dalam simulasi Molecular Dynamics (MD) ketika protein dan ligan dibiarkan bergerak mengikuti hukum fisika (dari  equilibrasi) untuk mengamati kestabilan dan perilaku kompleks protein–ligan terhadap waktu.
 #### Checkpoint: Runs a Production MD simulation (NPT ensemble) after equilibration
 <details>
   <summary>Lihat Kode</summary>
@@ -1760,6 +1761,7 @@ print("="*80)
 ```
 
 </details>
+<b>Keterangan</b> : Jika anda ingin jeda MD Production, anda cukup langsung ke tahap "Checkpoint: Runs a Production MD simulation (NPT ensemble) after equilibration". Anda tidak perlu membuat file prot_lig_equil.pdb dan prot_lig_equil.rst (tahap "Running a MD Production), menjalankan tahap tersebut akan memuat kerusakan file mengakibatkan grafik interaksi energi anda berantakan.
 
 ### 📝 DAFTAR PUSTAKA
 ---
