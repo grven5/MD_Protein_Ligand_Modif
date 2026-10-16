@@ -54,11 +54,12 @@ Notes :
   <img width="500" height="250" alt="image" src="https://github.com/user-attachments/assets/cadd0b89-5a1e-415f-a123-5baf207ea7d0" />
 </div>
 
-Hipotesis kami, hal ini dikarenakan anda running sempat terjadi putus koneksi, dan melanjutkan simulasi setelah koneksi kembali. Hal lainnya kenap grafik lainnya tetap aman ? Bayangkan RMSD dan RMSF itu seperti melihat apakah bentuk protein masih mirip dan seberapa banyak protein bergoyang. Keduanya biasanya sudah disejajarkan dulu dengan struktur acuan, jadi kalau protein cuma bergeser posisi atau berputar akibat masalah trajektori, pergeseran itu bisa tidak terlihat. Sementara itu, LIE menghitung energi interaksi antara ligan dan protein berdasarkan jarak antaratom. Kalau ada frame yang koordinatnya tidak konsisten, jarak atom bisa menjadi tidak wajar dan energi langsung melonjak drastis. Jadi, RMSD dan RMSF bisa terlihat normal karena bentuk protein relatif stabil, sedangkan LIE lebih sensitif karena bergantung langsung pada jarak antaratom dan perhitungan energi di setiap frame.
+Hipotesis kami, hal ini dikarenakan anda running sempat terjadi putus koneksi, dan melanjutkan simulasi setelah koneksi kembali. Hal lainnya kenapa grafik lainnya tetap aman ? Bayangkan RMSD dan RMSF itu seperti melihat apakah bentuk protein masih mirip dan seberapa banyak protein bergoyang. Keduanya biasanya sudah disejajarkan dulu dengan struktur acuan, jadi kalau protein cuma bergeser posisi atau berputar akibat masalah trajektori, pergeseran itu bisa tidak terlihat. Sementara itu, LIE menghitung energi interaksi antara ligan dan protein berdasarkan jarak antaratom. Kalau ada frame yang koordinatnya tidak konsisten, jarak atom bisa menjadi tidak wajar dan energi langsung melonjak drastis. Jadi, RMSD dan RMSF bisa terlihat normal karena bentuk protein relatif stabil, sedangkan LIE lebih sensitif karena bergantung langsung pada jarak antaratom dan perhitungan energi di setiap frame. Pembuatan LIE di sini sangat sensitif saat anda melakukan produksi
 
 Saran kami :
 - periksa grafik RMSD, RMSF, dan lain-lain apakah aman ?
 - Data ini tidak bisa dipertahankan bila anda sampai analisis MMPBSA/MMGBSA, sehingga anda harus mengulang simulasi pada waktu ns sebelumnya.
+- Setiap periode tertentu anda atur, segera simpan setiap saat di trajectory, dan anda dapat memeriksanya di Interaction Energy
 
 <h3/>
 3. Terdapat masalah perubahan enviroment python
