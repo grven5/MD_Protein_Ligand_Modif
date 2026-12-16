@@ -1763,6 +1763,434 @@ print("="*80)
 ```
 
 </details>
+
+#### Perbaikan 12 - 16 - 2026: Simulasi dan sekaligus menyimpan trajectory
+<details>
+  <summary>Lihat Kode</summary>
+  
+```r
+#@title **OPENMM: PRODUCTION MD & AUTO CONCATENATE-ALIGN**
+#@markdown Runs production MD (automatic resume from checkpoint) and every N ns
+#@markdown concatenates + aligns trajectories, without stopping the simulation.
+
+import os, json, time, shutil, struct, tempfile
+import openmm as mm
+from openmm import *
+from openmm.app import *
+from openmm.unit import *
+from sys import stdout
+import pytraj as pt
+
+try:
+    if not os.path.isdir('/content/drive/MyDrive'):
+        from google.colab import drive
+        drive.mount('/content/drive')
+except ImportError:
+    pass
+
+# ============================ PARAMETERS ============================
+#@markdown ### **Folder & file names**
+Google_Drive_Path = '/content/drive/MyDrive/TEST_1' #@param {type:"string"}
+Jobname = "prot_lig_prod" #@param {type:"string"}
+Equilibrated_PDB = 'prot_lig_equil.pdb' #@param {type:"string"}
+State_file = 'prot_lig_equil.rst' #@param {type:"string"}
+
+#@markdown ### **Production** (Number_of_strides = TOTAL desired strides, e.g. 10 x 10 ns = 100 ns)
+Stride_Time = "1" #@param {type:"string"}
+First_stride = "1" #@param {type:"string"}
+Number_of_strides = "1" #@param {type:"string"}
+Integration_timestep = "2" #@param ["0.5", "1", "2", "3", "4"]
+Temperature = 310 #@param {type:"string"}
+Pressure = 1 #@param {type:"string"}
+Write_the_trajectory = "10" #@param ["10", "100", "200", "500", "1000"]
+Write_the_log = "10" #@param ["10", "100", "200", "500", "1000"]
+Checkpoint_every_ps = 100 #@param {type:"number"}
+
+#@markdown ### **Auto concatenate & align**
+Auto_concatenate = True #@param {type:"boolean"}
+Concatenate_every_ns = 1 #@param {type:"number"}
+Skip = "1" #@param ["1", "2", "5", "10", "20", "50"]
+Output_format = "dcd" #@param ["dcd", "pdb", "trr", "xtc"]
+Remove_waters = "yes" #@param ["yes", "no"]
+
+# ============================ DERIVED VALUES ============================
+workDir = Google_Drive_Path
+production_jobname = Jobname
+if not os.path.isdir(workDir):
+    raise FileNotFoundError(f"Folder not found: {workDir}")
+
+first_stride = int(First_stride)
+nstride = int(Number_of_strides)
+last_stride = first_stride + nstride - 1
+
+dt_ps = float(Integration_timestep) / 1000.0
+dt = float(Integration_timestep) * femtosecond
+temperature = float(Temperature) * kelvin
+pressure = float(Pressure) * bar
+
+nsteps_per_stride = int(round(float(Stride_Time) * 1000 / dt_ps))
+nprint = int(round(float(Write_the_log) / dt_ps))
+nsavcrd = int(round(float(Write_the_trajectory) / dt_ps))
+chunk_steps = max(nsavcrd, int(round(float(Checkpoint_every_ps) / dt_ps)))
+chunk_steps -= chunk_steps % nsavcrd          # multiple of DCD write frequency
+concat_every_steps = int(round(float(Concatenate_every_ns) * 1000 / dt_ps))
+
+# Variable names used by the analysis cells in the notebook
+stride_traj = Skip
+traj_save_freq = Write_the_trajectory
+trajectory_saved_frequency = Write_the_trajectory
+stride_time = Stride_Time
+Number_of_strides_str = Number_of_strides
+
+# ============================ FILE PATHS ============================
+crd = os.path.join(workDir, 'SYS_gaff2.crd')
+top = os.path.join(workDir, 'SYS_gaff2.prmtop')
+top_nw = os.path.join(workDir, 'SYS_gaff2_nw.prmtop')
+pdb = os.path.join(workDir, Equilibrated_PDB)
+equil_rst_file = os.path.join(workDir, State_file)
+
+# Checkpoint names are intentionally kept so old checkpoints remain readable
+checkpoint_xml = os.path.join(workDir, f"{production_jobname}_prod_checkpoint.xml")
+checkpoint_bin = os.path.join(workDir, f"{production_jobname}_prod_checkpoint.bin")
+params_file = os.path.join(workDir, 'production_params.json')
+
+output_prefix = f"{first_stride}-{last_stride}"
+nw_dcd = os.path.join(workDir, f"{Jobname}{output_prefix}_nw.{Output_format}")
+whole_dcd = os.path.join(workDir, f"{Jobname}{output_prefix}_whole.{Output_format}")
+
+LOCAL_TMP = os.path.join(tempfile.gettempdir(), "md_autoconcat")
+os.makedirs(LOCAL_TMP, exist_ok=True)
+
+def dcd_path(n): return os.path.join(workDir, f"{production_jobname}_{n}.dcd")
+def log_path(n): return os.path.join(workDir, f"{production_jobname}_{n}.log")
+def rst_path(n): return os.path.join(workDir, f"{production_jobname}_{n}.rst")
+def cache_path(n):
+    tag = "nw" if Remove_waters == "yes" else "whole"
+    return os.path.join(workDir, f"{production_jobname}_{n}_{tag}_skip{Skip}_imaged.dcd")
+
+# ============================ HELPERS ============================
+dcd = None            # Active DCDReporter (used for flushing)
+simulation = None
+current_stride = None
+traj = traj_load = pdb_ref = None
+traj_dcd_check = False
+simulation_ns = number_frames_analysis = 0
+
+def _atomic_write_text(path, text):
+    tmp = path + ".tmp"
+    with open(tmp, 'w') as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+def flush_dcd():
+    if dcd is not None and not dcd._out.closed:
+        dcd._out.flush()
+
+DCD_HEADER_BYTES = 276   # DCD header written by OpenMM
+
+def trim_dcd(path, keep_frames, natoms):
+    """Trim DCD frames (OpenMM) that exceed the checkpoint and fix the frame count in the header.
+    Returns the final number of frames, or None if the file format is unrecognized (file is left untouched)."""
+    frame_bytes = 56 + 3 * (8 + 4 * natoms)          # unit cell + x, y, z
+    size = os.path.getsize(path)
+    with open(path, 'r+b') as f:
+        head = f.read(DCD_HEADER_BYTES)
+        ok = (len(head) == DCD_HEADER_BYTES and head[4:8] == b'CORD'
+              and struct.unpack('<i', head[268:272])[0] == natoms
+              and struct.unpack('<i', head[48:52])[0] == 1)
+        if not ok:
+            return None
+        n_file = (size - DCD_HEADER_BYTES) // frame_bytes
+        keep = min(n_file, keep_frames)
+        first_step, interval = struct.unpack('<2i', head[12:20])
+        f.seek(8);  f.write(struct.pack('<i', keep))
+        f.seek(20); f.write(struct.pack('<i', first_step + keep * interval))
+        f.truncate(DCD_HEADER_BYTES + keep * frame_bytes)
+    return keep
+
+def save_production_checkpoint():
+    try:
+        flush_dcd()
+        state = simulation.context.getState(getPositions=True, getVelocities=True)
+        _atomic_write_text(checkpoint_xml, XmlSerializer.serialize(state))
+        tmp = checkpoint_bin + ".tmp"
+        with open(tmp, 'wb') as f:
+            simulation.saveCheckpoint(f)
+        os.replace(tmp, checkpoint_bin)
+        total = simulation.currentStep
+        params = {
+            'Production_Jobname': production_jobname,
+            'Current_stride': current_stride,
+            'Current_step_in_stride': total - (current_stride - 1) * nsteps_per_stride,
+            'Total_steps_completed': total,
+            'Timestamp': time.time(),
+            'Save_time': time.strftime('%Y-%m-%d %H:%M:%S'),
+        }
+        _atomic_write_text(params_file, json.dumps(params, indent=4))   # written last
+        return True
+    except Exception as e:
+        print(f"Error saving checkpoint: {e}")
+        return False
+
+def load_checkpoint():
+    if os.path.exists(checkpoint_xml):
+        try:
+            with open(checkpoint_xml, 'r') as f:
+                simulation.context.setState(XmlSerializer.deserialize(f.read()))
+            return "XML"
+        except Exception as e:
+            print(f"Failed to read XML checkpoint: {e}")
+    if os.path.exists(checkpoint_bin):
+        try:
+            with open(checkpoint_bin, 'rb') as f:
+                simulation.loadCheckpoint(f)
+            return "binary"
+        except Exception as e:
+            print(f"Failed to read binary checkpoint: {e}")
+    return None
+
+# ---------------- concatenate & align ----------------
+def _process_dcd(src, dst):
+    """Single DCD file: remove waters (optional) + autoimage -> dst (written atomically)."""
+    local = os.path.join(LOCAL_TMP, "proc_tmp.dcd")
+    t = pt.load(src, top, stride=int(Skip))
+    if Remove_waters == "yes":
+        res = t.strip(':WAT')
+        t = res if res is not None else t
+    pt.write_traj(local, t.iterframe(autoimage=True), overwrite=True, options='dcd')
+    shutil.copyfile(local, dst + ".part")
+    os.replace(dst + ".part", dst)
+    os.remove(local)
+    del t
+
+def concat_and_align(label=""):
+    global traj, pdb_ref, traj_dcd_check, simulation_ns, number_frames_analysis
+    t0 = time.time()
+    if Remove_waters == "yes":
+        if not os.path.exists(top_nw):
+            pt.load_topology(top)['!:WAT'].save(top_nw)
+        ref_top, final = top_nw, nw_dcd
+    else:
+        ref_top, final = top, whole_dcd
+
+    parts = []
+    for n in range(first_stride, last_stride + 1):
+        src = dcd_path(n)
+        if not os.path.exists(src) or os.path.getsize(src) <= DCD_HEADER_BYTES:
+            continue
+        if os.path.exists(rst_path(n)):                 # stride finished -> result saved permanently
+            dst = cache_path(n)
+            if not os.path.exists(dst):
+                _process_dcd(src, dst)
+            parts.append(dst)
+        else:                                           # stride in progress -> copy first (flush), then process
+            flush_dcd()
+            snap = os.path.join(LOCAL_TMP, f"snap_{n}.dcd")
+            shutil.copyfile(src, snap)
+            live = os.path.join(LOCAL_TMP, f"live_{n}.dcd")
+            _process_dcd(snap, live)
+            os.remove(snap)
+            parts.append(live)
+    if not parts:
+        print("[concat] no frames to process yet.")
+        return
+
+    merged = pt.load(parts, ref_top)
+    n_frames = merged.n_frames
+    root, ext = os.path.splitext(final)
+    local_out = os.path.join(LOCAL_TMP, "merged_tmp" + ext)
+    pt.write_traj(local_out, merged.iterframe(rmsfit=0), overwrite=True, options=Output_format)
+    shutil.copyfile(local_out, final + ".part")
+    os.replace(final + ".part", final)
+    os.remove(local_out)
+    del merged
+
+    traj, pdb_ref, traj_dcd_check = final, ref_top, True
+    number_frames_analysis = n_frames
+    simulation_ns = n_frames * int(Skip) * float(Write_the_trajectory) / 1000.0
+    print(f"[concat] {label}: {n_frames} frames ({simulation_ns:.2f} ns) -> {os.path.basename(final)} "
+          f"[{time.time() - t0:.0f} s]")
+
+def safe_concat(label=""):
+    if not Auto_concatenate:
+        return
+    try:
+        concat_and_align(label)
+    except Exception as e:
+        print(f"[concat] FAILED ({type(e).__name__}: {e}). Simulation continues.")
+
+# ============================ STATUS DETECTION ============================
+resume, start_stride, resume_step = False, None, 0
+if os.path.exists(params_file):
+    try:
+        with open(params_file, 'r') as f:
+            params = json.load(f)
+        s = int(params.get('Current_stride', first_stride))
+        st = int(params.get('Current_step_in_stride', 0))
+        if os.path.exists(rst_path(s)):
+            print(f"Old production_params.json ignored (stride {s} already finished).")
+        elif st > 0:
+            resume, start_stride, resume_step = True, s, st
+    except Exception as e:
+        print(f"Failed to read {params_file}: {e}")
+if not resume:
+    pending = [n for n in range(first_stride, last_stride + 1) if not os.path.exists(rst_path(n))]
+    start_stride = pending[0] if pending else None
+
+print("=" * 80)
+print("PRODUCTION MD - RESUME + AUTO CONCATENATE")
+print("=" * 80)
+print(f"Stride          : {first_stride}..{last_stride} x {Stride_Time} ns ({nsteps_per_stride:,} steps/stride)")
+print(f"Starting from   : " + ("all strides already finished" if start_stride is None else
+      f"stride {start_stride}, step {resume_step:,}" + (" (RESUME checkpoint)" if resume else "")))
+print(f"Checkpoint      : every {chunk_steps * dt_ps:.0f} ps | Concatenate: " +
+      (f"every {Concatenate_every_ns} ns" if Auto_concatenate else "off"))
+print("=" * 80)
+
+# ============================ RUN PRODUCTION ============================
+if start_stride is not None:
+    prmtop = AmberPrmtopFile(top)
+    inpcrd = AmberInpcrdFile(crd)
+    system = prmtop.createSystem(nonbondedMethod=PME, nonbondedCutoff=1.0 * nanometers,
+                                 constraints=HBonds, rigidWater=True, ewaldErrorTolerance=0.0005)
+    system.addForce(MonteCarloBarostat(pressure, temperature))
+    integrator = LangevinIntegrator(temperature, 1.0, dt)
+    integrator.setConstraintTolerance(0.000001)
+    simulation = Simulation(prmtop.topology, system, integrator)
+    natoms = system.getNumParticles()
+
+    state_ready = False     # True = positions/velocities already in memory from previous stride
+    try:
+        for n in range(start_stride, last_stride + 1):
+            if os.path.exists(rst_path(n)):
+                print(f"Stride {n} already finished, skipping.")
+                state_ready = False
+                continue
+            current_stride = n
+            resuming = resume and n == start_stride
+            step_in_stride = resume_step if resuming else 0
+            base_step = (n - 1) * nsteps_per_stride
+
+            # ---- load state ----
+            if resuming:
+                how = load_checkpoint()
+                if how is None:
+                    raise RuntimeError("Checkpoint could not be loaded. Stopping to avoid restarting from scratch "
+                                       "with an incorrect step counter. Check the checkpoint file on Drive.")
+                print(f"State loaded from {how} checkpoint (stride {n}, step {step_in_stride:,})")
+            elif not state_ready:
+                prev = rst_path(n - 1) if n > 1 else None
+                if prev and os.path.exists(prev):
+                    src_state = prev
+                elif n == 1 and os.path.exists(equil_rst_file):
+                    src_state = equil_rst_file
+                elif n == 1:
+                    src_state = None
+                else:
+                    raise FileNotFoundError(f"Restart file for stride {n - 1} not found: {prev}")
+                if src_state:
+                    with open(src_state, 'r') as f:
+                        simulation.context.setState(XmlSerializer.deserialize(f.read()))
+                    print(f"State loaded from {os.path.basename(src_state)}")
+                else:
+                    simulation.context.setPositions(inpcrd.positions)
+                    if inpcrd.boxVectors is not None:
+                        simulation.context.setPeriodicBoxVectors(*inpcrd.boxVectors)
+                    print("No equilibration restart: using initial coordinates.")
+            simulation.currentStep = base_step + step_in_stride
+            simulation.context.setTime((base_step + step_in_stride) * dt_ps * picosecond)
+
+            # ---- reporters ----
+            dcd_file, log_file = dcd_path(n), log_path(n)
+            append_dcd = resuming and os.path.exists(dcd_file)
+            append_log = resuming and os.path.exists(log_file)
+            if append_dcd:
+                expected = step_in_stride // nsavcrd
+                kept = trim_dcd(dcd_file, expected, natoms)
+                if kept is None:
+                    print("WARNING: unrecognized DCD format, file left as-is (normal append).")
+                else:
+                    print(f"DCD trimmed/checked: {kept} frames retained (expected {expected}).")
+                    if kept < expected:
+                        print(f"WARNING: DCD is missing {expected - kept} frames compared to the checkpoint "
+                              f"(Drive sync may not be complete). There will be a time gap in the trajectory.")
+            elif resuming:
+                print("WARNING: DCD for this stride not found; frames before the checkpoint will be missing.")
+            elif os.path.exists(dcd_file):
+                bak = f"{dcd_file}.old{int(time.time())}"
+                os.replace(dcd_file, bak)
+                print(f"Old DCD moved to {os.path.basename(bak)} (stride restarted from scratch).")
+
+            simulation.reporters.clear()
+            dcd = DCDReporter(dcd_file, nsavcrd, append=append_dcd)
+            if not append_dcd:
+                dcd._dcd = DCDFile(dcd._out, simulation.topology, simulation.integrator.getStepSize(),
+                                   simulation.currentStep + nsavcrd, nsavcrd)
+            simulation.reporters.append(dcd)
+            simulation.reporters.append(StateDataReporter(
+                log_file, nprint, step=True, kineticEnergy=True, potentialEnergy=True, totalEnergy=True,
+                temperature=True, volume=True, speed=True, append=append_log))
+            simulation.reporters.append(StateDataReporter(
+                stdout, nprint, step=True, speed=True, progress=True,
+                totalSteps=last_stride * nsteps_per_stride, remainingTime=True, separator='\t\t'))
+
+            # ---- run per chunk ----
+            stride_end = n * nsteps_per_stride
+            last_concat_step = simulation.currentStep
+            print(f"\n>>> Stride {n}: step {simulation.currentStep - base_step:,} -> {nsteps_per_stride:,}")
+            while simulation.currentStep < stride_end:
+                simulation.step(min(chunk_steps, stride_end - simulation.currentStep))
+                if simulation.currentStep < stride_end:
+                    save_production_checkpoint()
+                    pct = (simulation.currentStep - base_step) / nsteps_per_stride * 100
+                    print(f"Stride {n}: {pct:.1f}%")
+                    if Auto_concatenate and simulation.currentStep - last_concat_step >= concat_every_steps:
+                        safe_concat(f"stride {n} @ {pct:.0f}%")
+                        last_concat_step = simulation.currentStep
+
+            # ---- stride finished ----
+            print(f"\nSTRIDE {n} FINISHED")
+            simulation.reporters.clear()
+            dcd._out.close()
+            state = simulation.context.getState(getPositions=True, getVelocities=True)
+            _atomic_write_text(rst_path(n), XmlSerializer.serialize(state))
+            for f_ in (checkpoint_xml, checkpoint_bin, params_file):
+                if os.path.exists(f_):
+                    os.remove(f_)
+            safe_concat(f"stride {n} finished")
+            state_ready = True
+
+    except KeyboardInterrupt:
+        print("\nINTERRUPTED.")
+        if current_stride is not None and not os.path.exists(rst_path(current_stride)):
+            if save_production_checkpoint():
+                print("Checkpoint saved. Run this cell again to continue.")
+            else:
+                print("Failed to save checkpoint!")
+            safe_concat("interruption")
+    finally:
+        if simulation is not None:
+            simulation.reporters.clear()
+        if dcd is not None and not dcd._out.closed:
+            dcd._out.close()
+else:
+    print("All strides already finished.")
+    safe_concat("end")
+
+# ============================ PREPARE ANALYSIS VARIABLES ============================
+if Auto_concatenate and traj is not None and os.path.exists(traj):
+    traj_load = pt.load(traj, pdb_ref)
+    print(traj_load)
+    print(f"Analysis variables ready: traj, pdb_ref, traj_load, simulation_ns={simulation_ns:.2f}, "
+          f"number_frames_analysis={number_frames_analysis}")
+
+print("\n" + "=" * 80)
+print("DONE")
+print("=" * 80)
+```
+
+</details>
+
 <b>Keterangan</b> : Jika anda ingin jeda MD Production, anda cukup langsung ke tahap "Checkpoint: Runs a Production MD simulation (NPT ensemble) after equilibration". Anda tidak perlu membuat file prot_lig_equil.pdb dan prot_lig_equil.rst (tahap "Running a MD Production), menjalankan tahap tersebut akan memuat kerusakan file mengakibatkan grafik interaksi energi anda berantakan.
 
 ### 📝 DAFTAR PUSTAKA
