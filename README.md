@@ -2222,6 +2222,13 @@ print("=" * 80)
 
 <b>Keterangan</b> : Jika anda ingin jeda MD Production, anda cukup langsung ke tahap "Checkpoint: Runs a Production MD simulation (NPT ensemble) after equilibration". Anda tidak perlu membuat file prot_lig_equil.pdb dan prot_lig_equil.rst (tahap "Running a MD Production), menjalankan tahap tersebut akan memuat kerusakan file mengakibatkan grafik interaksi energi anda berantakan.
 
+Ketika simulasi terputus, profuksi akan secara kontinu dari titik presisi terakhir di mana ia terputus. Misalkan simulasi 50 ns (terputus saat 25): 
+- Apabila simulasi Anda tiba-tiba mati di tengah jalan (misalnya pada 25.4 ns), file checkpoint XML tersebut akan menyimpan koordinat persis pada posisi 25.4 ns tersebut.
+- Proses Resuming: Ketika  menjalankan sel produksi kembali, skrip akan:
+Membaca file XML tersebut.
+- Menyetel posisi atom dan kecepatan kembali ke titik 25.4 ns.
+- Memulai simulasi dari langkah ke-12.700.000 (25.4 ns) dan melanjutkan sisanya hingga selesai, lalu menyambungkan (append) hasil barunya langsung ke dalam file trajektori .dcd yang sudah ada.
+
 ### 📝 DAFTAR PUSTAKA
 ---
 - Agosta, F., & Cozzini, P. (2024). A Combined Molecular Dynamics and Hydropathic INTeraction (HINT) Approach to Investigate Protein Flexibility: The PPARγ Case Study. Molecules, 29(10), 2234. https://doi.org/10.3390/molecules29102234
