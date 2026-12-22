@@ -1,0 +1,122 @@
+#@title **Concatenate and align the trajectory (with checkpoint check)**
+import os, re
+import numpy as np
+import MDAnalysis as mda
+import pytraj as pt
+
+Google_Drive_Path = '/content/drive/MyDrive/AKT1' #@param {type:"string"}
+workDir = Google_Drive_Path
+Equilibrated_PDB = 'prot_lig_equil.pdb' #@param {type:"string"}
+Jobname = "prot_lig_prod" #@param {type: "string"}
+Skip = "1" #@param ["1", "2", "5", "10", "20", "50"]
+stride_traj = Skip
+Output_format = "dcd" #@param ["dcd", "pdb", "trr", "xtc"]
+first_stride = "1" #@param {type:"string"}
+Number_of_strides = "1" #@param {type:"string"}
+stride_time = "100" #@param {type:"string"}
+trajectory_saved_frequency = "10" #@param ["10", "100", "200", "500", "1000"]
+Integration_timestep_fs = 2 #@param {type:"integer"}
+Remove_waters = "yes" #@param ["yes", "no"]
+
+nstride = int(Number_of_strides)
+traj_save_freq = trajectory_saved_frequency
+Write_the_trajectory = traj_save_freq          # dipakai sel Distance/RMSD/dll
+output_prefix = first_stride + "-" + str(int(first_stride) + nstride - 1)
+steps_per_frame = int(traj_save_freq) * 1000 // int(Integration_timestep_fs)
+
+nw_dcd    = os.path.join(workDir, str(Jobname) + output_prefix + "_nw." + str(Output_format))
+whole_dcd = os.path.join(workDir, str(Jobname) + output_prefix + "_whole." + str(Output_format))
+template  = os.path.join(workDir, str(Jobname) + '_%s.dcd')
+pdb       = os.path.join(workDir, Equilibrated_PDB)
+top_full  = os.path.join(workDir, "SYS_gaff2.prmtop")
+
+flist = [template % str(i) for i in range(int(first_stride), int(first_stride) + nstride)]
+
+# ---------------------------------------------------------------
+# 1) PEMERIKSAAN: frame di DCD vs log vs checkpoint
+# ---------------------------------------------------------------
+print("=" * 60)
+print("PEMERIKSAAN TRAJECTORY")
+print("=" * 60)
+
+ckpt_xml = os.path.join(workDir, f"{Jobname}_prod_checkpoint.xml")
+if os.path.exists(ckpt_xml):
+    with open(ckpt_xml, 'r') as f:
+        head = f.read(600)
+    m = re.search(r'stepCount="(\d+)"', head)
+    if m:
+        ckpt_step = int(m.group(1))
+        print(f"Checkpoint step : {ckpt_step:,}  "
+              f"({ckpt_step*int(Integration_timestep_fs)/1e6:.2f} ns)")
+
+incomplete = False
+for i, dcd_path in enumerate(flist, start=int(first_stride)):
+    if not os.path.exists(dcd_path):
+        raise FileNotFoundError(f"DCD tidak ditemukan: {dcd_path}")
+
+    n_dcd = pt.iterload(dcd_path, top_full).n_frames
+
+    log_path = os.path.join(workDir, f"{Jobname}_{i}.log")
+    n_expected = None
+    if os.path.exists(log_path):
+        with open(log_path) as f:
+            rows = [l for l in f if l.strip() and not l.startswith('#')]
+        last_step = int(float(rows[-1].split(',')[0]))
+        n_expected = last_step // steps_per_frame
+        print(f"\nStride {i}: log sampai step {last_step:,} "
+              f"-> seharusnya {n_expected} frame")
+    print(f"Stride {i}: frame di DCD = {n_dcd}")
+
+    if n_expected is not None and n_dcd < n_expected:
+        incomplete = True
+        missing = n_expected - n_dcd
+        print(f"  !! KURANG {missing} frame "
+              f"(= {missing*int(traj_save_freq)/1000:.2f} ns) "
+              f"-> data setelah {n_dcd*int(traj_save_freq)/1000:.2f} ns "
+              f"tidak tersimpan di file DCD.")
+
+if incomplete:
+    print("\nPERINGATAN: DCD tidak lengkap. Concatenate tetap dilanjutkan "
+          "dengan frame yang ada.")
+print("=" * 60 + "\n")
+
+# ---------------------------------------------------------------
+# 2) CONCATENATE (sama seperti sebelumnya)
+# ---------------------------------------------------------------
+if Remove_waters == "yes":
+    gaff_top = pt.load_topology(top_full)
+    gaff_nw = gaff_top['!:WAT']
+    gaff_nw.save(os.path.join(workDir, "SYS_gaff2_nw.prmtop"))
+    trajlist = pt.load(flist, top_full, stride=int(Skip))
+    t0 = trajlist.strip(':WAT')
+    traj_image = t0.iterframe(autoimage=True, rmsfit=0)
+    traj_nw = pt.write_traj(nw_dcd, traj_image, overwrite=True, options=Output_format)
+    traj_dcd_check = os.path.exists(nw_dcd)
+    traj = nw_dcd
+    pdb_ref = os.path.join(workDir, "SYS_gaff2_nw.prmtop")
+else:
+    trajlist = pt.load(flist, top_full, stride=int(Skip))
+    traj_image = trajlist.iterframe(autoimage=True, rmsfit=0)
+    traj = pt.write_traj(whole_dcd, traj_image, overwrite=True, options=Output_format)
+    traj_dcd_check = os.path.exists(whole_dcd)
+    traj = whole_dcd
+    pdb_ref = top_full
+
+traj_load = pt.load(traj, pdb_ref)
+print(traj_load)
+
+# ---------------------------------------------------------------
+# 3) Sinkronkan variabel untuk sel analisis dengan frame yang BENAR-BENAR ada
+# ---------------------------------------------------------------
+number_frames_analysis = traj_load.n_frames
+simulation_ns = traj_load.n_frames * int(traj_save_freq) * int(Skip) / 1000
+stride_time_ps = float(stride_time) * 1000
+simulation_time_analysis = stride_time_ps * nstride
+
+print(f"\nFrame terpakai : {traj_load.n_frames}")
+print(f"Panjang waktu  : {simulation_ns:.2f} ns")
+
+if traj_dcd_check:
+    print("Trajectory concatenated successfully! :-)")
+else:
+    print("ERROR: Check your inputs! ")
