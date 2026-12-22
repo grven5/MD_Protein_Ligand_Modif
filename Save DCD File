@@ -1,0 +1,156 @@
+#@title **Save DCD File**
+import os, gc, json, time, struct, shutil
+
+# ===== Settings =====
+workDir = globals().get('workDir', '/content/drive/MyDrive/AKT1')
+jobname = globals().get('production_jobname', 'prot_lig_prod')
+dt_fs = float(globals().get('dt_prod', 2))
+Flush_dan_verifikasi_Drive = True #@param {type:"boolean"}
+
+print("=" * 70)
+print("SIMPAN PROGRES SETELAH PAUSE")
+print("=" * 70)
+
+# ---------------------------------------------------------------
+# 1) Close reporter & DCD FIle
+# ---------------------------------------------------------------
+print("\n[1] Menutup file DCD...")
+if 'simulation' in globals():
+    simulation.reporters.clear()
+_d = globals().get('dcd')
+_out = getattr(_d, '_out', None)
+if _out is not None and not _out.closed:
+    _out.flush()
+    _out.close()
+    print("    DCD reporter ditutup.")
+else:
+    print("    Tidak ada DCD yang terbuka.")
+gc.collect()
+os.sync()
+
+# ---------------------------------------------------------------
+# 2) Read checkpoint Position
+# ---------------------------------------------------------------
+params_file = os.path.join(workDir, 'production_params.json')
+if not os.path.exists(params_file):
+    raise FileNotFoundError(f"{params_file} tidak ada. Pastikan Drive ter-mount "
+                            f"dan sel produksi sudah menyimpan checkpoint.")
+with open(params_file) as f:
+    P = json.load(f)
+
+ckpt_step = int(P['Total_steps_completed'])
+stride = int(P.get('Current_stride', 1))
+
+dcd_path = os.path.join(workDir, f"{jobname}_{stride}.dcd")
+log_path = os.path.join(workDir, f"{jobname}_{stride}.log")
+ckpt_xml = os.path.join(workDir, f"{jobname}_prod_checkpoint.xml")
+ckpt_bin = os.path.join(workDir, f"{jobname}_prod_checkpoint.bin")
+
+print(f"\n[2] Checkpoint: step {ckpt_step:,} ({ckpt_step * dt_fs / 1e6:.2f} ns)")
+
+# ---------------------------------------------------------------
+# 3) Read DCD: Based on frame
+# ---------------------------------------------------------------
+def dcd_info(path):
+    size = os.path.getsize(path)
+    with open(path, 'rb') as f:
+        h = f.read(512)
+    if h[4:8] != b'CORD':
+        raise ValueError("Header DCD tidak valid")
+    n_hdr = struct.unpack('<i', h[8:12])[0]
+    istart, nsavc = struct.unpack('<ii', h[12:20])
+    l2 = struct.unpack('<i', h[92:96])[0]
+    natoms = struct.unpack('<i', h[104 + l2:108 + l2])[0]
+    data_start = 104 + l2 + 8
+    first = None
+    for box in (56, 0):                       # dengan / tanpa blok kotak
+        fb = box + 3 * (4 * natoms + 8)
+        n, rem = divmod(size - data_start, fb)
+        if rem == 0:
+            return dict(size=size, n_hdr=n_hdr, n_size=n, rem=0,
+                        istart=istart, nsavc=nsavc, natoms=natoms)
+        if first is None:
+            first = (n, rem)
+    return dict(size=size, n_hdr=n_hdr, n_size=first[0], rem=first[1],
+                istart=istart, nsavc=nsavc, natoms=natoms)
+
+info = dcd_info(dcd_path)
+print(f"\n[3] DCD: {os.path.basename(dcd_path)}  ({info['size'] / 2**30:.2f} GB)")
+print(f"    Frame di header     : {info['n_hdr']}")
+print(f"    Frame menurut ukuran: {info['n_size']}")
+
+if info['rem'] != 0:
+    print(f"    !! Ukuran file bukan kelipatan frame (sisa {info['rem']} byte). "
+          f"File kemungkinan terpotong. Header TIDAK diubah.")
+elif info['n_hdr'] != info['n_size'] or info['istart'] != info['nsavc']:
+    print("    Header tidak cocok dengan isi file. Memperbaiki header...")
+    with open(dcd_path, 'r+b') as f:
+        f.seek(8);  f.write(struct.pack('<i', info['n_size']))
+        f.seek(12); f.write(struct.pack('<i', info['nsavc']))
+        f.seek(20); f.write(struct.pack('<i', info['nsavc'] * info['n_size']))
+        f.flush()
+    os.sync()
+    info = dcd_info(dcd_path)
+    print(f"    Header sekarang: {info['n_hdr']} frame")
+else:
+    print("    Header sudah cocok.")
+
+expected = ckpt_step // info['nsavc']
+diff = info['n_size'] - expected
+print(f"\n    Frame seharusnya sampai checkpoint: {expected}")
+if diff < 0:
+    print(f"    !! KURANG {-diff} frame ({-diff * info['nsavc'] * dt_fs / 1e6:.2f} ns). "
+          f"Ada bagian simulasi yang tidak tertulis di DCD.")
+elif diff > 0:
+    print(f"    Ada {diff} frame lebih banyak dari checkpoint. Kemungkinan ada frame ganda "
+          f"di titik sambung resume; cek kurva RMSD di titik itu.")
+else:
+    print("    DCD sinkron dengan checkpoint.")
+
+# ---------------------------------------------------------------
+# 4) Backup checkpoint 
+# ---------------------------------------------------------------
+bk_dir = os.path.join(workDir, 'ckpt_backup',
+                      f"step_{ckpt_step}_{time.strftime('%Y%m%d_%H%M%S')}")
+os.makedirs(bk_dir, exist_ok=True)
+for p in (ckpt_xml, ckpt_bin, params_file, log_path):
+    if os.path.exists(p):
+        shutil.copyfile(p, os.path.join(bk_dir, os.path.basename(p)))
+os.sync()
+print(f"\n[4] Backup checkpoint: {bk_dir}")
+for fn in sorted(os.listdir(bk_dir)):
+    print(f"    {fn:40s} {os.path.getsize(os.path.join(bk_dir, fn)) / 1e6:9.1f} MB")
+
+# ---------------------------------------------------------------
+# 5) Save and verification
+# ---------------------------------------------------------------
+watch = [dcd_path, log_path, ckpt_xml, ckpt_bin, params_file] + \
+        [os.path.join(bk_dir, fn) for fn in os.listdir(bk_dir)]
+local_sizes = {p: os.path.getsize(p) for p in watch if os.path.exists(p)}
+
+if Flush_dan_verifikasi_Drive:
+    from google.colab import drive
+    print("\n[5] Flush Drive. Ini bisa beberapa menit untuk DCD besar.")
+    print("    JANGAN interupsi dan JANGAN matikan runtime sampai selesai.")
+    os.sync()
+    drive.flush_and_unmount()
+    drive.mount('/content/drive', force_remount=True)   # mungkin muncul popup izin
+
+    bad = [p for p, s in local_sizes.items()
+           if (not os.path.exists(p)) or os.path.getsize(p) != s]
+    info2 = dcd_info(dcd_path)
+
+    print("\n" + "=" * 70)
+    print(f"DCD di Drive : {info2['size'] / 2**30:.2f} GB | header {info2['n_hdr']} frame "
+          f"| menurut ukuran {info2['n_size']} frame")
+    if not bad and info2['n_hdr'] == info2['n_size'] and info2['rem'] == 0:
+        print("AMAN: semua file sudah tersinkron ke Drive. Runtime boleh dimatikan.")
+    else:
+        for p in bad:
+            print("TIDAK COCOK:", os.path.basename(p))
+        print("BELUM AMAN: jangan matikan runtime. Jalankan sel ini lagi, lalu cek "
+              "ukuran file di drive.google.com.")
+    print("=" * 70)
+else:
+    print("\n[5] Flush Drive dilewati. Cek ukuran file di drive.google.com "
+          "sebelum mematikan runtime.")
